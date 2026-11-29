@@ -217,9 +217,9 @@ dependencies {
     //runtimeOnly "curse.maven:golem-core-1719361:9523847"
 
     // Xaeros Worldmap
-    //implementation "xaero.map:xaeroworldmap-neoforge-${minecraft_version}:1.47.0"
+    //runtimeOnly "xaero.map:xaeroworldmap-neoforge-${minecraft_version}:1.47.0"
     // Xaeros Minimap
-    //implementation "xaero.minimap:xaerominimap-neoforge-${minecraft_version}:26.6.0"
+    //runtimeOnly "xaero.minimap:xaerominimap-neoforge-${minecraft_version}:26.6.0"
 
     compileOnly "maven.modrinth:aclfPzta:k6uRUh5V" //burnt
 
