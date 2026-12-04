@@ -156,11 +156,12 @@ public class MapChunkManager {
                     int cz = zi + z - 16;
                     int[][] colors = getSlice(cx, cz, Integer.MAX_VALUE);
                     if(colors != null) {
-                        for (int xc = 0; xc < 16; xc++) {
-                            for (int zc = 0; zc < 16; zc++) {
-                                MapHud.SQUARE_TEXTURE.setPixel((xi << 4) + xc, (zi << 4) + zc, colors[xc][zc]);
-                            }
-                        }
+                        MapView.drawChunk(MapHud.SQUARE_TEXTURE, xi << 4, zi << 4, cx, cz, colors);
+                        //for (int xc = 0; xc < 16; xc++) {
+                        //    for (int zc = 0; zc < 16; zc++) {
+                        //        MapHud.SQUARE_TEXTURE.setPixel((xi << 4) + xc, (zi << 4) + zc, colors[xc][zc]);
+                        //    }
+                        //}
                     }
                 }
             }

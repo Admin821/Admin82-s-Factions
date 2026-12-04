@@ -297,12 +297,9 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
                 if (colors == null) continue;
                 hasData = true;
                 if (texture == null) texture = new TerrainMapTexture(TILE_SIZE);
-                for (int x = 0; x < 16 && x < colors.length; x++) {
-                    if (colors[x] == null) continue;
-                    for (int z = 0; z < 16 && z < colors[x].length; z++) {
-                        texture.setPixel(localChunkX * 16 + x, localChunkZ * 16 + z, colors[x][z]);
-                    }
-                }
+
+                MapView.drawChunk(texture, localChunkX * 16, localChunkZ * 16, (int) chunkX, (int) chunkZ, colors);
+
             }
         }
         if (hasData) {
