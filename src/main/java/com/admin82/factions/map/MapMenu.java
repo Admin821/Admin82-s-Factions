@@ -7,9 +7,14 @@ import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemSlot;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.mojang.math.Axis;
+import dev.vfyjxf.taffy.style.AlignContent;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -56,6 +61,11 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
 
     private final UIElement waypointLayer = new UIElement();
     private final Map<String, UIElement> waypointElements = new HashMap<>();
+    private String popupWaypointId;
+    private UIElement waypointPopup;
+    UIElement root;
+
+    private UIElement createPopup;
 
     public MapMenu(int containerId, Player player) {
         super(null, containerId);
@@ -81,10 +91,13 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
     @Override public void ldlib2$addSlot(ItemSlot itemSlot) { }
 
     private ModularUI createModularUI(Player player) {
-        UIElement root = new UIElement();
+        root = new UIElement();
         root.layout(layout -> layout.widthPercent(100).heightPercent(100));
         root.style(style -> style.backgroundTexture(new MapPainter(this)));
         root.addEventListener(UIEvents.MOUSE_DOWN, event -> {
+            closeWaypointPopup();
+            closeCreatePopup();
+
             if (event.button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
                 dragging = true;
                 lastDragX = event.x;
@@ -94,7 +107,7 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
             if (event.button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
                 int blockX = Math.toIntExact(Math.round(screenToWorldX(event.x)));
                 int blockZ = Math.toIntExact(Math.round(screenToWorldZ(event.y)));
-                createWaypointAt(blockX, blockZ);
+                openCreatePopup(blockX, blockZ);
             }
         });
         root.addEventListener(UIEvents.MOUSE_UP, event -> dragging = false);
@@ -183,12 +196,140 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
             }
             return false;
         });
+
+
+        if (waypointPopup != null) {
+            WaypointManager.Waypoint wp = WaypointManager.get(popupWaypointId);
+            if (wp == null) { closeWaypointPopup(); return; }
+            float left = (float) (canvasWidth / 2.0 + (wp.x() - centerX) * scale + 10);
+            float top  = (float) (canvasHeight / 2.0 + (wp.z() - centerZ) * scale - 6);
+            // clamp so it doesn't fall off the right/bottom edge
+            float l = Math.max(0, Math.min(left, canvasWidth - 124));
+            float t = Math.max(0, Math.min(top, canvasHeight - 110));
+            waypointPopup.layout(layout -> layout.left(l).top(t));
+        }
+    }
+
+    private static final int[] WAYPOINT_COLORS = {
+            0xFF33B5E5, 0xFFE53935, 0xFF43A047, 0xFFFDD835, 0xFFFB8C00, 0xFF8E24AA, 0xFFFFFFFF
+    };
+
+    private void openCreatePopup(int blockX, int blockZ) {
+        closeWaypointPopup();
+        closeCreatePopup();
+        dragging = false;
+
+        // draft values, only turned into a waypoint when "Create" is pressed
+        String[] name = {""};
+        int[] color = {WAYPOINT_COLORS[0]};
+
+        // fullscreen backdrop: covers the whole map and eats all input
+        UIElement overlay = new UIElement();
+        overlay.layout(l -> l.positionType(TaffyPosition.ABSOLUTE)
+                .left(0).top(0).widthPercent(100).heightPercent(100)
+                .flexDirection(FlexDirection.COLUMN)
+                .justifyContent(AlignContent.CENTER)   // vertical centring
+                .alignItems(AlignItems.CENTER));       // horizontal centring
+        UiKit.background(overlay, 0xA0000000);
+        overlay.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+            e.stopPropagation();
+            closeCreatePopup();                        // click outside the panel = cancel
+        });
+        overlay.addEventListener(UIEvents.MOUSE_WHEEL, e -> e.stopPropagation());
+        overlay.addEventListener(UIEvents.MOUSE_MOVE, e -> e.stopPropagation());
+
+        // the actual form, no longer absolute: the overlay centres it
+        UIElement panel = new UIElement();
+        panel.layout(l -> l.width(200).flexDirection(FlexDirection.COLUMN).gapAll(4).paddingAll(8));
+        UiKit.background(panel, 0xF0101010);
+        panel.addEventListener(UIEvents.MOUSE_DOWN, e -> e.stopPropagation());
+        panel.addEventListener(UIEvents.MOUSE_WHEEL, e -> e.stopPropagation());
+
+        var nameField = UiKit.textField("Name");
+        nameField.bindObserver(v -> name[0] = v);
+        nameField.layout(l -> l.height(16));
+
+        // colour swatches
+        UIElement swatches = new UIElement();
+        swatches.layout(l -> l.flexDirection(FlexDirection.ROW).gapAll(2));
+        Label preview = new Label();
+        preview.setText("New waypoint");
+        for (int c : WAYPOINT_COLORS) {
+            UIElement swatch = new UIElement();
+            swatch.layout(l -> l.width(12).height(12));
+            swatch.style(s -> s.backgroundTexture(new ColorRectTexture(c)));
+            swatch.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+                color[0] = c;
+                preview.style(s -> s.backgroundTexture(new ColorRectTexture(c)));
+            });
+            swatches.addChild(swatch);
+        }
+
+        Button create = new Button().setText("Create").setOnClick(e -> {
+            String finalName = name[0] == null || name[0].isBlank()
+                    ? "Waypoint (" + blockX + ", " + blockZ + ")"
+                    : name[0].trim();
+            createWaypointAt(finalName, color[0], blockX, blockZ);
+            closeCreatePopup();
+        });
+        Button cancel = new Button().setText("Cancel").setOnClick(e -> closeCreatePopup());
+
+        panel.addChildren(preview,
+                new Label().setText("§7X: " + blockX + "  Z: " + blockZ),
+                nameField, swatches, create, cancel);
+
+        overlay.addChild(panel);
+        createPopup = overlay;
+        root.addChild(overlay);
+    }
+
+    private void closeCreatePopup() {
+        if (createPopup != null) root.removeChild(createPopup);
+        createPopup = null;
     }
 
     private void onWaypointClicked(WaypointManager.Waypoint wp) {
-        // Example: center map on waypoint (or open context menu / select it)
-        this.centerX = wp.x();
-        this.centerZ = wp.z();
+        closeWaypointPopup();
+        popupWaypointId = wp.id();
+
+        UIElement panel = new UIElement();
+        panel.layout(l -> l.positionType(TaffyPosition.ABSOLUTE)
+                .width(120).flexDirection(FlexDirection.COLUMN).gapAll(2).paddingAll(4));
+        UiKit.background(panel, 0xE0101010);
+
+        // Swallow clicks/scroll so the map underneath doesn't drag, zoom or create a waypoint
+        panel.addEventListener(UIEvents.MOUSE_DOWN, e -> e.stopPropagation());
+        panel.addEventListener(UIEvents.MOUSE_WHEEL, e -> e.stopPropagation());
+
+        var nameField = UiKit.textField("Name");
+        nameField.setValue(wp.name());
+        nameField.bindObserver(v -> WaypointManager.update(wp.id(),
+                cur -> cur.withAppearance(v, cur.displayLetter(), cur.argbColor(), cur.maxVisibilityRange())));
+        nameField.layout(l -> l.height(16));
+
+        Button center = new Button().setText("Center map").setOnClick(e -> {
+            centerX = wp.x();
+            centerZ = wp.z();
+        });
+        Button delete = new Button().setText("§cDelete").setOnClick(e -> {
+            WaypointManager.remove(wp.id());
+            closeWaypointPopup();
+        });
+        Button close = new Button().setText("Close").setOnClick(e -> closeWaypointPopup());
+
+        panel.addChildren(new Label().setText("§l" + wp.name()),
+                new Label().setText("§7X: " + wp.x() + "  Z: " + wp.z()),
+                nameField, center, delete, close);
+
+        waypointPopup = panel;
+        root.addChild(panel);          // or popupLayer.addChild(panel)
+        updateWaypoints();             // positions it immediately
+    }
+
+    private void closeWaypointPopup() {
+        if (waypointPopup != null) root.removeChild(waypointPopup);
+        waypointPopup = null;
+        popupWaypointId = null;
     }
 
     private double screenToWorldX(double screenX) {
@@ -199,8 +340,8 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
         return (centerZ + (screenY - canvasHeight / 2.0) / scale);
     }
 
-    private void createWaypointAt(int blockX, int blockZ) {
-        WaypointManager.Waypoint created = WaypointManager.Waypoint.create("Waypoint (" + blockX + ", " + blockZ + ")",'w', 0xFF33B5E5, blockX, 100, blockZ, 0);
+    private void createWaypointAt(String name, int color, int blockX, int blockZ) {
+        WaypointManager.Waypoint created = WaypointManager.Waypoint.create(name, '\0', color, blockX, 100, blockZ, 0);
         WaypointManager.put(created);
         updateWaypoints();
     }
