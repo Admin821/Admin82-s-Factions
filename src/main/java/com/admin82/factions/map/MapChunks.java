@@ -7,10 +7,17 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 
 public final class MapChunks {
     private static final ConcurrentHashMap<Long, ChunkColorColumn> chunks = new ConcurrentHashMap<>(2048);
+    // Bumped after every change to the stored map data, so renderers can skip redrawing when nothing changed.
+    private static final AtomicInteger version = new AtomicInteger();
+
+    public static int getVersion() {
+        return version.get();
+    }
 
     public static long packChunkPos(int chunkX, int chunkZ) {
         return (((long) chunkX) << 32) | (chunkZ & 0xFFFFFFFFL);
@@ -74,6 +81,7 @@ public final class MapChunks {
 
     public static void clear() {
         chunks.clear();
+        version.incrementAndGet();
     }
 
     public static Map<Long, ChunkColorColumn> snapshotAllColumns() {
@@ -99,6 +107,7 @@ public final class MapChunks {
                 Int2ObjectOpenHashMap<int[][]> next = current.clone();
                 next.put(depthY, colors16x16);
                 if (UPDATER.compareAndSet(this, current, next)) {
+                    version.incrementAndGet();
                     return;
                 }
             }
@@ -106,6 +115,7 @@ public final class MapChunks {
 
         public void putHeightMap(short[][] map){
             heightMap = map;
+            version.incrementAndGet();
         }
 
         public short[][] getHeightMap(){
@@ -120,6 +130,7 @@ public final class MapChunks {
                 Int2ObjectOpenHashMap<int[][]> next = current.clone();
                 next.remove(depthY);
                 if (UPDATER.compareAndSet(this, current, next)) {
+                    version.incrementAndGet();
                     return;
                 }
             }

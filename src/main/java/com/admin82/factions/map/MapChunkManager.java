@@ -66,6 +66,10 @@ public class MapChunkManager {
     private static final ConcurrentHashMap<Long, Byte> ageMap = new ConcurrentHashMap<>();
     private static volatile byte iter = 1;
 
+    // State of the last HUD minimap redraw; hudView == null means it was never drawn.
+    private static int hudChunkX, hudChunkZ, hudVersion;
+    private static MapView hudView = null;
+
     public void run(Level level){
         if (iter == 0){
             iter = 1;
@@ -143,13 +147,28 @@ public class MapChunkManager {
         if(!player.level().isClientSide()){
             return;
         }
+        if (player != Minecraft.getInstance().player) return;
         Vec3 position = player.position();
         double px = position.x;
         double pz = position.z;
         if(MapHud.SQUARE_TEXTURE != null){
-            MapHud.SQUARE_TEXTURE.clear();
-            int x = ((int) position.x) >> 4;
-            int z = ((int) position.z) >> 4;
+            int x = Mth.floor(px) >> 4;
+            int z = Mth.floor(pz) >> 4;
+            float subX = (float) (px - (x << 4)) + 8;
+            float subZ = (float) (pz - (z << 4)) + 8;
+            MapHud.SQUARE_TEXTURE.setSubPixelOffset(subX, subZ);
+
+            // Read the version before drawing so data stored mid-draw triggers a redraw next tick.
+            int version = MapChunks.getVersion();
+            MapView view = MapView.current;
+            if (x == hudChunkX && z == hudChunkZ && version == hudVersion && view == hudView) {
+                return;
+            }
+            hudChunkX = x;
+            hudChunkZ = z;
+            hudVersion = version;
+            hudView = view;
+
             for(int xi = 0; xi < 32; xi++){
                 for(int zi = 0; zi < 32; zi++){
                     int cx = xi + x - 16;
@@ -157,19 +176,11 @@ public class MapChunkManager {
                     int[][] colors = getSlice(cx, cz, Integer.MAX_VALUE);
                     if(colors != null) {
                         MapView.drawChunk(MapHud.SQUARE_TEXTURE, xi << 4, zi << 4, cx, cz, colors);
-                        //for (int xc = 0; xc < 16; xc++) {
-                        //    for (int zc = 0; zc < 16; zc++) {
-                        //        MapHud.SQUARE_TEXTURE.setPixel((xi << 4) + xc, (zi << 4) + zc, colors[xc][zc]);
-                        //    }
-                        //}
+                    } else {
+                        MapHud.SQUARE_TEXTURE.clearRect(xi << 4, zi << 4, 16, 16);
                     }
                 }
             }
-            int chunkX = Mth.floor(px) >> 4;
-            int chunkZ = Mth.floor(pz) >> 4;
-            float subX = (float) (px - (chunkX << 4)) + 8;
-            float subZ = (float) (pz - (chunkZ << 4)) + 8;
-            MapHud.SQUARE_TEXTURE.setSubPixelOffset(subX, subZ);
             MapHud.SQUARE_TEXTURE.upload();
         }
     }
