@@ -29,6 +29,11 @@ public final class MapChunks {
         return (col != null) ? col.getSlice(depthY) : null;
     }
 
+    public static short[][] getHeightmap(int chunkX, int chunkZ){
+        ChunkColorColumn col = chunks.get(packChunkPos(chunkX, chunkZ));
+        return (col != null) ? col.getHeightMap() : null;
+    }
+
     public static boolean hasSlice(int chunkX, int chunkZ, int depthY){
         return chunks.containsKey(packChunkPos(chunkX, chunkZ));
     }

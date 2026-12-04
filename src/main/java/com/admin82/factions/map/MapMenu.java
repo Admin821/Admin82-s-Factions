@@ -10,6 +10,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemSlot;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.mojang.math.Axis;
+import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -17,6 +18,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.Nullable;
@@ -52,6 +54,9 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
     private int refreshCursor;
     private long tickCount;
 
+    private final UIElement waypointLayer = new UIElement();
+    private final Map<String, UIElement> waypointElements = new HashMap<>();
+
     public MapMenu(int containerId, Player player) {
         super(null, containerId);
         centerX = player.getX();
@@ -80,10 +85,17 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
         root.layout(layout -> layout.widthPercent(100).heightPercent(100));
         root.style(style -> style.backgroundTexture(new MapPainter(this)));
         root.addEventListener(UIEvents.MOUSE_DOWN, event -> {
-            if (event.button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return;
-            dragging = true;
-            lastDragX = event.x;
-            lastDragY = event.y;
+            if (event.button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+                dragging = true;
+                lastDragX = event.x;
+                lastDragY = event.y;
+            }
+
+            if (event.button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+                int blockX = Math.toIntExact(Math.round(screenToWorldX(event.x)));
+                int blockZ = Math.toIntExact(Math.round(screenToWorldZ(event.y)));
+                createWaypointAt(blockX, blockZ);
+            }
         });
         root.addEventListener(UIEvents.MOUSE_UP, event -> dragging = false);
         root.addEventListener(UIEvents.MOUSE_MOVE, event -> {
@@ -92,10 +104,105 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
             centerZ -= (event.y - lastDragY) / scale;
             lastDragX = event.x;
             lastDragY = event.y;
+            updateWaypoints();
         });
         root.addEventListener(UIEvents.MOUSE_WHEEL, event -> zoomAt(event.deltaY, event.x, event.y));
         root.addEventListener(UIEvents.TICK, event -> tickMap());
+
+
+        waypointLayer.layout(layout -> layout
+                .widthPercent(100)
+                .heightPercent(100)
+                .left(0)
+                .top(0)
+                .positionType(TaffyPosition.ABSOLUTE)
+        );
+
+        waypointLayer.setFocusable(false);
+
+        root.addChild(waypointLayer);
+
         return ModularUI.of(UI.of(root), player);
+    }
+
+    private UIElement createWaypointElement(WaypointManager.Waypoint wp) {
+        UIElement pin = new UIElement();
+        pin.layout(layout -> layout
+                .positionType(TaffyPosition.ABSOLUTE)
+                .width(12)
+                .height(12));
+
+        pin.style(style -> style
+                .backgroundTexture(new ColorRectTexture(wp.argbColor()))
+                .tooltips(
+                        Component.literal(wp.name()),
+                        Component.literal("X: " + wp.x() + ", Z: " + wp.z())
+                ));
+
+        pin.addEventListener(UIEvents.MOUSE_DOWN, event -> {
+            if (event.button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return;
+            event.stopPropagation(); // Prevent map drag from starting
+            onWaypointClicked(wp);
+        });
+
+        return pin;
+    }
+
+    private void updateWaypoints() {
+        Set<String> activeIds = new HashSet<>();
+
+        for (WaypointManager.Waypoint wp : WaypointManager.queryFullscreen()) {
+            double screenX = canvasWidth / 2.0 + (wp.x() - centerX) * scale;
+            double screenY = canvasHeight / 2.0 + (wp.z() - centerZ) * scale;
+
+            // Hide off-screen waypoints so they don't stick to edges or intercept clicks
+            boolean onScreen = screenX >= -16 && screenX <= canvasWidth + 16
+                    && screenY >= -16 && screenY <= canvasHeight + 16;
+
+            UIElement el = waypointElements.computeIfAbsent(wp.id(), id -> {
+                UIElement created = createWaypointElement(wp);
+                waypointLayer.addChild(created);
+                return created;
+            });
+
+            activeIds.add(wp.id());
+            el.setDisplay(onScreen);
+            if (onScreen) {
+                // Center the 12x12 pin on the exact block coordinate
+                float left = (float) (screenX - 6.0);
+                float top = (float) (screenY - 6.0);
+                el.layout(layout -> layout.left(left).top(top));
+            }
+        }
+
+        // Remove deleted waypoints
+        waypointElements.entrySet().removeIf(entry -> {
+            if (!activeIds.contains(entry.getKey())) {
+                waypointLayer.removeChild(entry.getValue());
+                return true;
+            }
+            return false;
+        });
+    }
+
+    private void onWaypointClicked(WaypointManager.Waypoint wp) {
+        // Example: center map on waypoint (or open context menu / select it)
+        this.centerX = wp.x();
+        this.centerZ = wp.z();
+    }
+
+    private double screenToWorldX(double screenX) {
+        return (centerX + (screenX - canvasWidth / 2.0) / scale);
+    }
+
+    private double screenToWorldZ(double screenY) {
+        return (centerZ + (screenY - canvasHeight / 2.0) / scale);
+    }
+
+    private void createWaypointAt(int blockX, int blockZ) {
+        WaypointManager.Waypoint created = WaypointManager.Waypoint.create("Waypoint (" + blockX + ", " + blockZ + ")",'w', 0xFF33B5E5, blockX, 100, blockZ, 0);
+        WaypointManager.put(created);
+        updateWaypoints();
     }
 
     private void zoomAt(double direction, double mouseX, double mouseY) {
@@ -107,6 +214,7 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
         if (scale == oldScale) return;
         centerX += (mouseX - canvasWidth / 2.0) * (1.0 / oldScale - 1.0 / scale);
         centerZ += (mouseY - canvasHeight / 2.0) * (1.0 / oldScale - 1.0 / scale);
+        updateWaypoints();
     }
 
     private double minimumScale() {
@@ -140,6 +248,7 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
             refreshTile(position);
         }
         evictTiles(visibleKeys);
+        updateWaypoints();
     }
 
     private List<TilePosition> visibleTiles() {

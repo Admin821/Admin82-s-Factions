@@ -180,6 +180,13 @@ public class MapChunkManager {
         return MapChunks.getSlice(x, z, depth);
     }
 
+    public static short[][] getHeightmap(int x, int z){
+        if(!MapChunks.hasSlice(x, z, Integer.MAX_VALUE)){
+            requestRegionLoad(x >> 5, z >> 5);
+        }
+        return MapChunks.getHeightmap(x, z);
+    }
+
     @SubscribeEvent
     public static void onClientLevelLoad(LevelEvent.Load event) {
         if (!event.getLevel().isClientSide()) {
