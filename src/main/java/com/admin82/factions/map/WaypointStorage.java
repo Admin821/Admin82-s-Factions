@@ -15,7 +15,7 @@ import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 
 public class WaypointStorage {
-    private static final int MAGIC = 0x46575054; // "FMAP"
+    private static final int MAGIC = 0x46575054; // "FWPT"
     private static final byte VERSION = 1;
     private static final int DEFLATE_LEVEL = Deflater.BEST_SPEED;
 
@@ -26,13 +26,13 @@ public class WaypointStorage {
     }
 
     public Path waypointFile() {
-        return dimensionDir.resolve("waypoints.fwp");
+        return dimensionDir.resolve("waypoints.fwpt");
     }
 
     /**
      * Convenience overload that overwrites waypoints with only the provided waypoints.
      */
-    public void saveChunks(java.util.Map<String, WaypointManager.Waypoint> entries) throws IOException {
+    public void saveWaypoints(Map<String, WaypointManager.Waypoint> entries) throws IOException {
         saveWaypoints(entries, false);
     }
 
@@ -43,10 +43,10 @@ public class WaypointStorage {
      * @param mergeExisting if true, loads existing entries from the waypoint file first
      *                      and overlays the incoming waypoints so subsets are preserved
      */
-    public void saveWaypoints(java.util.Map<String, WaypointManager.Waypoint> entries, boolean mergeExisting) throws IOException {
-        if (entries.isEmpty()) {
-            return;
-        }
+    public void saveWaypoints(Map<String, WaypointManager.Waypoint> entries, boolean mergeExisting) throws IOException {
+        //if (entries.isEmpty()) {
+        //    return;  allow empty waypoint list if all are removed
+        //}
 
         Files.createDirectories(dimensionDir);
 
@@ -86,12 +86,12 @@ public class WaypointStorage {
 
             int magic = in.readInt();
             if (magic != MAGIC) {
-                throw new IOException("Invalid FWP magic in " + target + ": 0x" + Integer.toHexString(magic));
+                throw new IOException("Invalid FWPT magic in " + target + ": 0x" + Integer.toHexString(magic));
             }
 
             byte version = in.readByte();
             if (version != VERSION) {
-                throw new IOException("Unsupported FWP version " + version + " in " + target);
+                throw new IOException("Unsupported FWPT version " + version + " in " + target);
             }
 
             int waypointCount = in.readUnsignedShort();
@@ -110,7 +110,7 @@ public class WaypointStorage {
                 loaded.put(id, new WaypointRecord(id, name, displayLetter, argbColor, x, y, z, maxVisibilityRange));
             }
         } catch (EOFException eof) {
-            throw new IOException("Truncated FMAP region file: " + target, eof);
+            throw new IOException("Truncated FWPT region file: " + target, eof);
         }
 
         return loaded;
@@ -118,7 +118,7 @@ public class WaypointStorage {
 
     private void writeWaypointsAtomic(List<WaypointRecord> records) throws IOException {
         Path target = waypointFile();
-        Path temp = dimensionDir.resolve("waypoints.fwp.tmp");
+        Path temp = dimensionDir.resolve("waypoints.fwpt.tmp");
 
         Deflater deflater = new Deflater(DEFLATE_LEVEL);
         try {
@@ -173,6 +173,10 @@ public class WaypointStorage {
     ) {
         public static WaypointStorage.WaypointRecord fromWaypoint(WaypointManager.Waypoint waypoint) {
             return new WaypointRecord(waypoint.id(), waypoint.name(), waypoint.displayLetter(), waypoint.argbColor(), waypoint.x(), waypoint.y(), waypoint.z(), waypoint.maxVisibilityRange());
+        }
+
+        public WaypointManager.Waypoint toWaypoint(){
+            return new WaypointManager.Waypoint(id, name, displayLetter, argbColor, x, y, z, maxVisibilityRange);
         }
     }
 }

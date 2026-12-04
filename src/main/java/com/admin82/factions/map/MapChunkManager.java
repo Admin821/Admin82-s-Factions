@@ -313,7 +313,7 @@ public class MapChunkManager {
         return "session_default";
     }
 
-    private static Path resolveDimensionDir(ResourceLocation dimLoc){
+    static Path resolveDimensionDir(ResourceLocation dimLoc){
         Path gameDir = Minecraft.getInstance().gameDirectory.toPath();
         String sessionKey = resolveSessionKey();
         String safeNamespace = sanitizePathSegment(dimLoc.getNamespace());
@@ -380,7 +380,7 @@ public class MapChunkManager {
         MapChunks.putHeightMap(chunkX, chunkZ, newHeight);
     }
 
-    private static ThreadFactory namedDaemonFactory(String prefix) {
+    static ThreadFactory namedDaemonFactory(String prefix) {
         return new ThreadFactory() {
             private final AtomicInteger idx = new AtomicInteger(1);
 
