@@ -23,7 +23,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.Nullable;
@@ -424,7 +423,7 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
         long key = tileKey(position.x(), position.z());
         Tile previous = tiles.get(key);
         TerrainMapTexture texture = previous == null ? null : previous.texture;
-        if (texture != null) texture.clear();
+        // No full clear: unchanged pixels must stay untouched so upload() can skip them.
         boolean hasData = false;
         long startChunkX = (long) position.x() * TILE_CHUNKS;
         long startChunkZ = (long) position.z() * TILE_CHUNKS;
@@ -435,7 +434,10 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
                 long chunkZ = startChunkZ + localChunkZ;
                 if (chunkZ < Integer.MIN_VALUE || chunkZ > Integer.MAX_VALUE) continue;
                 int[][] colors = MapChunkManager.getSlice((int) chunkX, (int) chunkZ, Integer.MAX_VALUE);
-                if (colors == null) continue;
+                if (colors == null) {
+                    if (texture != null) texture.clearRect(localChunkX * 16, localChunkZ * 16, 16, 16);
+                    continue;
+                }
                 hasData = true;
                 if (texture == null) texture = new TerrainMapTexture(TILE_SIZE);
 

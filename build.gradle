@@ -229,6 +229,9 @@ dependencies {
     // For more info:
     // http://www.gradle.org/docs/current/userguide/artifact_dependencies_tutorial.html
     // http://www.gradle.org/docs/current/userguide/dependency_management.html
+
+    //Spark
+    runtimeOnly "curse.maven:spark-361579:6225208"
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.

@@ -30,6 +30,9 @@ public final class TerrainMapTexture
     private final ResourceLocation rl;
     private final int size;
     private float zoom = 1f;
+    // Bounding box of pixels changed since the last upload (empty when max < min).
+    private int dirtyMinX = Integer.MAX_VALUE, dirtyMinY = Integer.MAX_VALUE;
+    private int dirtyMaxX = -1, dirtyMaxY = -1;
 
     public TerrainMapTexture(int size) {
         super(0x00000000); // transparent fill, parent's drawInternal is overridden below
@@ -46,7 +49,32 @@ public final class TerrainMapTexture
 
     /** Write one pixel; {@code rgb} is 24-bit 0x00RRGGBB. */
     public void setPixel(int x, int y, int rgb) {
-        image.setPixelRGBA(x, y, abgr(rgb));
+        write(x, y, abgr(rgb));
+    }
+
+    /** Write a packed ABGR pixel, growing the dirty rectangle only if the value actually changes. */
+    private void write(int x, int y, int packed) {
+        if (image.getPixelRGBA(x, y) == packed) return;
+        image.setPixelRGBA(x, y, packed);
+        if (x < dirtyMinX) dirtyMinX = x;
+        if (x > dirtyMaxX) dirtyMaxX = x;
+        if (y < dirtyMinY) dirtyMinY = y;
+        if (y > dirtyMaxY) dirtyMaxY = y;
+    }
+
+    /** Fill a rectangle (clamped to the texture) with a solid colour (0x00RRGGBB). */
+    public void fillRect(int x, int y, int width, int height, int rgb) {
+        int packed = abgr(rgb);
+        int x2 = Math.min(size, x + width);
+        int y2 = Math.min(size, y + height);
+        for (int py = Math.max(0, y); py < y2; py++)
+            for (int px = Math.max(0, x); px < x2; px++)
+                write(px, py, packed);
+    }
+
+    /** Reset a rectangle to the unloaded-chunk grey. */
+    public void clearRect(int x, int y, int width, int height) {
+        fillRect(x, y, width, height, 0x404040);
     }
 
     /** Reset every pixel to the unloaded-chunk grey. */
@@ -54,7 +82,7 @@ public final class TerrainMapTexture
         int grey = abgr(0x404040);
         for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
-                image.setPixelRGBA(x, y, grey);
+                write(x, y, grey);
     }
 
     /** Darken a pixel by ~50% to render a grid line without losing terrain colour. */
@@ -63,7 +91,7 @@ public final class TerrainMapTexture
         int r  =  abgr        & 0xFF;
         int g  = (abgr >>  8) & 0xFF;
         int b  = (abgr >> 16) & 0xFF;
-        image.setPixelRGBA(x, y,
+        write(x, y,
                 (0xFF << 24) | ((b / 2) << 16) | ((g / 2) << 8) | (r / 2));
     }
 
@@ -86,7 +114,7 @@ public final class TerrainMapTexture
         if (y < 0 || y >= size) return;
         int packed = abgr(rgb);
         for (int x = Math.max(0, x1); x <= Math.min(size - 1, x2); x++)
-            image.setPixelRGBA(x, y, packed);
+            write(x, y, packed);
     }
 
     /** Draw a vertical line of solid colour (0x00RRGGBB). */
@@ -94,7 +122,7 @@ public final class TerrainMapTexture
         if (x < 0 || x >= size) return;
         int packed = abgr(rgb);
         for (int y = Math.max(0, y1); y <= Math.min(size - 1, y2); y++)
-            image.setPixelRGBA(x, y, packed);
+            write(x, y, packed);
     }
 
     /** Paint a solid-colour inset border around the chunk tile at pixel (ix, iy),
@@ -108,8 +136,20 @@ public final class TerrainMapTexture
         }
     }
 
-    /** Push all buffered pixels to the GPU.  Call once after all {@link #setPixel} calls. */
-    public void upload() { dynTex.upload(); }
+    /**
+     * Push buffered pixels to the GPU.  Call once after all {@link #setPixel} calls.
+     * Only the rectangle that actually changed since the last upload is sent; nothing is
+     * uploaded when no pixel changed.
+     */
+    public void upload() {
+        if (dirtyMaxX < dirtyMinX || dirtyMaxY < dirtyMinY) return;
+        int x = dirtyMinX, y = dirtyMinY;
+        int width = dirtyMaxX - dirtyMinX + 1, height = dirtyMaxY - dirtyMinY + 1;
+        dirtyMinX = dirtyMinY = Integer.MAX_VALUE;
+        dirtyMaxX = dirtyMaxY = -1;
+        dynTex.bind();
+        image.upload(0, x, y, x, y, width, height, false, false);
+    }
 
     /** Draw the complete map image without the minimap crop or zoom. */
     public void drawFull(GuiGraphics gfx, float x, float y, float width, float height) {
