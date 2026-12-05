@@ -7,16 +7,22 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 
 public final class MapChunks {
     private static final ConcurrentHashMap<Long, ChunkColorColumn> chunks = new ConcurrentHashMap<>(2048);
     // Bumped after every change to the stored map data, so renderers can skip redrawing when nothing changed.
-    private static final AtomicInteger version = new AtomicInteger();
+    private static final AtomicLong version = new AtomicLong();
 
-    public static int getVersion() {
+    public static long getVersion() {
         return version.get();
+    }
+
+    /** Version at which this chunk's data last changed; 0 when the chunk has no data. */
+    public static long getStamp(int chunkX, int chunkZ) {
+        ChunkColorColumn col = chunks.get(packChunkPos(chunkX, chunkZ));
+        return (col != null) ? col.stamp : 0L;
     }
 
     public static long packChunkPos(int chunkX, int chunkZ) {
@@ -96,6 +102,16 @@ public final class MapChunks {
 
         private volatile short[][] heightMap;
 
+        // Global version at which this column last changed. Always > 0 once data was stored.
+        private volatile long stamp;
+
+        /** Call after the new data is visible to readers. */
+        private void touch() {
+            stamp = version.incrementAndGet();
+            // Second bump: a reader that saw the first one before the stamp was written will look again.
+            version.incrementAndGet();
+        }
+
         public int[][] getSlice(int depthY) {
             return slices.get(depthY);
         }
@@ -107,7 +123,7 @@ public final class MapChunks {
                 Int2ObjectOpenHashMap<int[][]> next = current.clone();
                 next.put(depthY, colors16x16);
                 if (UPDATER.compareAndSet(this, current, next)) {
-                    version.incrementAndGet();
+                    touch();
                     return;
                 }
             }
@@ -115,7 +131,7 @@ public final class MapChunks {
 
         public void putHeightMap(short[][] map){
             heightMap = map;
-            version.incrementAndGet();
+            touch();
         }
 
         public short[][] getHeightMap(){
@@ -130,7 +146,7 @@ public final class MapChunks {
                 Int2ObjectOpenHashMap<int[][]> next = current.clone();
                 next.remove(depthY);
                 if (UPDATER.compareAndSet(this, current, next)) {
-                    version.incrementAndGet();
+                    touch();
                     return;
                 }
             }
@@ -146,4 +162,3 @@ public final class MapChunks {
 
 
 }
-

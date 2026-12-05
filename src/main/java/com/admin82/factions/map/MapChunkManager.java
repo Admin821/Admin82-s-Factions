@@ -67,8 +67,11 @@ public class MapChunkManager {
     private static volatile byte iter = 1;
 
     // State of the last HUD minimap redraw; hudView == null means it was never drawn.
-    private static int hudChunkX, hudChunkZ, hudVersion;
+    private static int hudChunkX, hudChunkZ;
+    private static long hudVersion;
     private static MapView hudView = null;
+    // Data stamp each HUD cell (xi * 32 + zi) was last drawn with; -1 = must redraw.
+    private static final long[] hudStamps = new long[32 * 32];
 
     public void run(Level level){
         if (iter == 0){
@@ -159,10 +162,15 @@ public class MapChunkManager {
             MapHud.SQUARE_TEXTURE.setSubPixelOffset(subX, subZ);
 
             // Read the version before drawing so data stored mid-draw triggers a redraw next tick.
-            int version = MapChunks.getVersion();
+            long version = MapChunks.getVersion();
             MapView view = MapView.current;
-            if (x == hudChunkX && z == hudChunkZ && version == hudVersion && view == hudView) {
+            boolean sameLayout = x == hudChunkX && z == hudChunkZ && view == hudView;
+            if (sameLayout && version == hudVersion) {
                 return;
+            }
+            if (!sameLayout) {
+                // Every cell now shows a different chunk or shading mode.
+                Arrays.fill(hudStamps, -1L);
             }
             hudChunkX = x;
             hudChunkZ = z;
@@ -173,6 +181,19 @@ public class MapChunkManager {
                 for(int zi = 0; zi < 32; zi++){
                     int cx = xi + x - 16;
                     int cz = zi + z - 16;
+                    // drawChunk also reads the north and west heightmaps, so they count as inputs.
+                    // Stamps are read before the data, so a concurrent write is picked up next tick.
+                    long stamp = MapChunks.getStamp(cx, cz);
+                    if (stamp != 0L) {
+                        stamp = Math.max(stamp, Math.max(
+                                MapChunks.getStamp(cx, cz - 1), MapChunks.getStamp(cx - 1, cz)));
+                    }
+                    int cell = (xi << 5) | zi;
+                    if (stamp == hudStamps[cell]) {
+                        if (stamp == 0L) requestRegionLoad(cx >> 5, cz >> 5);
+                        continue;
+                    }
+                    hudStamps[cell] = stamp;
                     int[][] colors = getSlice(cx, cz, Integer.MAX_VALUE);
                     if(colors != null) {
                         MapView.drawChunk(MapHud.SQUARE_TEXTURE, xi << 4, zi << 4, cx, cz, colors);
@@ -387,8 +408,13 @@ public class MapChunkManager {
             }
         }
         ageMap.put(packedPos,currentIter);
-        MapChunks.putSlice(chunkX, chunkZ, Integer.MAX_VALUE, newSlice);
-        MapChunks.putHeightMap(chunkX, chunkZ, newHeight);
+        // Only store real changes, so unchanged rescans do not invalidate the renderers.
+        if (!Arrays.deepEquals(MapChunks.getSlice(chunkX, chunkZ, Integer.MAX_VALUE), newSlice)) {
+            MapChunks.putSlice(chunkX, chunkZ, Integer.MAX_VALUE, newSlice);
+        }
+        if (!Arrays.deepEquals(MapChunks.getHeightmap(chunkX, chunkZ), newHeight)) {
+            MapChunks.putHeightMap(chunkX, chunkZ, newHeight);
+        }
     }
 
     static ThreadFactory namedDaemonFactory(String prefix) {
