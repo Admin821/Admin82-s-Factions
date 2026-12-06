@@ -19,23 +19,21 @@ import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
+
+import static com.admin82.factions.map.MapChunkManager.requestRegionLoad;
 
 @OnlyIn(Dist.CLIENT)
 public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMenu {
@@ -380,13 +378,14 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
             long key = tileKey(position.x(), position.z());
             visibleKeys.add(key);
             Tile tile = tiles.get(key);
+            refreshTile(position);
             if (tile != null) tile.lastSeenTick = tickCount;
         }
-        if (!visible.isEmpty()) {
-            TilePosition position = visible.get(Math.floorMod(refreshCursor, visible.size()));
-            refreshCursor = (refreshCursor + 1) % visible.size();
-            refreshTile(position);
-        }
+        //if (!visible.isEmpty()) {
+        //    TilePosition position = visible.get(Math.floorMod(refreshCursor, visible.size()));
+        //    refreshCursor = (refreshCursor + 1) % visible.size();
+        //    refreshTile(position);
+        //}
         evictTiles(visibleKeys);
         updateWaypoints();
     }
@@ -421,10 +420,15 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
 
     private void refreshTile(TilePosition position) {
         long key = tileKey(position.x(), position.z());
-        Tile previous = tiles.get(key);
-        TerrainMapTexture texture = previous == null ? null : previous.texture;
-        // No full clear: unchanged pixels must stay untouched so upload() can skip them.
-        boolean hasData = false;
+        ResourceKey<Level> dim = Minecraft.getInstance().level.dimension();
+        Tile tile = tiles.computeIfAbsent(key, k -> new Tile(k, null, tickCount, dim));
+        long version = MapChunks.getVersion();
+        MapView view = MapView.current;
+        if (version == tile.drawnVersion && view == tile.drawnView && tile.dim == dim) return;
+        if (view != tile.drawnView || tile.dim != dim) Arrays.fill(tile.stamps, -1L);
+        tile.dim = dim;
+        TerrainMapTexture texture = tile.texture;
+
         long startChunkX = (long) position.x() * TILE_CHUNKS;
         long startChunkZ = (long) position.z() * TILE_CHUNKS;
         for (int localChunkX = 0; localChunkX < TILE_CHUNKS; localChunkX++) {
@@ -433,26 +437,42 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
             for (int localChunkZ = 0; localChunkZ < TILE_CHUNKS; localChunkZ++) {
                 long chunkZ = startChunkZ + localChunkZ;
                 if (chunkZ < Integer.MIN_VALUE || chunkZ > Integer.MAX_VALUE) continue;
+                //int cell = (localChunkX << 5) | localChunkZ;
+                //if (MapChunks.getStamp((int)chunkX, (int)chunkZ) == tile.stamps[cell]){
+                //    continue;
+                //}
+                long stamp = MapChunks.getStamp((int) chunkX, (int) chunkZ);
+                if (stamp != 0L) {
+                    stamp = Math.max(stamp, Math.max(
+                            MapChunks.getStamp((int) chunkX, (int) chunkZ - 1), MapChunks.getStamp((int) chunkX - 1, (int) chunkZ)));
+                }
+                int cell = (localChunkX << 5) | localChunkZ;
+                if (stamp == tile.stamps[cell]) {
+                    if (stamp == 0L) requestRegionLoad((int) chunkX >> 5, (int) chunkZ >> 5);
+                    continue;
+                }
+                tile.stamps[cell] = stamp;
                 int[][] colors = MapChunkManager.getSlice((int) chunkX, (int) chunkZ, Integer.MAX_VALUE);
                 if (colors == null) {
                     if (texture != null) texture.clearRect(localChunkX * 16, localChunkZ * 16, 16, 16);
                     continue;
                 }
-                hasData = true;
-                if (texture == null) texture = new TerrainMapTexture(TILE_SIZE);
+
+                if (texture == null) {
+                    texture = new TerrainMapTexture(TILE_SIZE);
+                    tile.texture = texture;
+                }
 
                 MapView.drawChunk(texture, localChunkX * 16, localChunkZ * 16, (int) chunkX, (int) chunkZ, colors);
 
             }
         }
-        if (hasData) {
-            texture.upload();
-            if (previous == null) tiles.put(key, new Tile(key, texture, tickCount));
-            else previous.lastSeenTick = tickCount;
-        } else if (previous != null) {
-            tiles.remove(key);
-            previous.texture.close();
-        }
+
+        if (tile.texture != null) tile.texture.upload();
+        tile.drawnVersion = version;   // the value read at the top, not a fresh getVersion()
+        tile.drawnView = view;
+        tile.lastSeenTick = tickCount;
+
     }
 
     private void evictTiles(Set<Long> visibleKeys) {
@@ -460,20 +480,21 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
         while (iterator.hasNext()) {
             Map.Entry<Long, Tile> entry = iterator.next();
             if (!visibleKeys.contains(entry.getKey()) && tickCount - entry.getValue().lastSeenTick > TILE_CACHE_TTL) {
-                entry.getValue().texture.close();
+                if (entry.getValue().texture != null)
+                    entry.getValue().texture.close();
                 iterator.remove();
             }
         }
         while (tiles.size() > MAX_TILES) {
             Tile oldest = tiles.values().stream().min(Comparator.comparingLong(tile -> tile.lastSeenTick)).orElse(null);
-            if (oldest == null) break;
+            if (oldest.texture == null) break;
             tiles.remove(oldest.key);
             oldest.texture.close();
         }
     }
 
     private void releaseTextures() {
-        for (Tile tile : tiles.values()) tile.texture.close();
+        for (Tile tile : tiles.values()) if (tile.texture != null) tile.texture.close();
         tiles.clear();
     }
 
@@ -488,13 +509,19 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
 
     private static final class Tile {
         private final long key;
-        private final TerrainMapTexture texture;
+        @Nullable
+        private TerrainMapTexture texture;
+        long[] stamps = new long[1024];
+        long drawnVersion = -1;
+        MapView drawnView;
+        ResourceKey<Level> dim;
         private long lastSeenTick;
 
-        private Tile(long key, TerrainMapTexture texture, long lastSeenTick) {
+        private Tile(long key, TerrainMapTexture texture, long lastSeenTick, ResourceKey<Level> dim) {
             this.key = key;
             this.texture = texture;
             this.lastSeenTick = lastSeenTick;
+            this.dim = dim;
         }
     }
 
@@ -531,7 +558,7 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
             gfx.pose().scale((float) menu.scale, (float) menu.scale, 1);
             for (TilePosition position : menu.visibleTiles()) {
                 Tile tile = menu.tiles.get(tileKey(position.x(), position.z()));
-                if (tile != null) {
+                if (tile != null && tile.texture != null) {
                     tile.texture.drawFull(gfx, (position.x() - baseTileX) * TILE_SIZE,
                             (position.z() - baseTileZ) * TILE_SIZE, TILE_SIZE, TILE_SIZE);
                 }

@@ -259,6 +259,7 @@ public class MapChunkManager {
     }
 
     public static void onLevelChange(Level level) {
+        MAP_EXECUTOR.getQueue().clear();
         RegionStorage previousStorage = regionStorage;
 
         if (level == null) {
@@ -384,6 +385,7 @@ public class MapChunkManager {
     }
 
     private static void updateSurface(int chunkX, int chunkZ, Level level, byte currentIter){
+        if (level != activeLevel) return;
         int[][] newSlice = new int[16][16];
         short[][] newHeight = new short[16][16];
         int startX = chunkX << 4;
@@ -409,10 +411,10 @@ public class MapChunkManager {
         }
         ageMap.put(packedPos,currentIter);
         // Only store real changes, so unchanged rescans do not invalidate the renderers.
-        if (!Arrays.deepEquals(MapChunks.getSlice(chunkX, chunkZ, Integer.MAX_VALUE), newSlice)) {
+        if (!Arrays.deepEquals(MapChunks.getSlice(chunkX, chunkZ, Integer.MAX_VALUE), newSlice) && level == activeLevel) {
             MapChunks.putSlice(chunkX, chunkZ, Integer.MAX_VALUE, newSlice);
         }
-        if (!Arrays.deepEquals(MapChunks.getHeightmap(chunkX, chunkZ), newHeight)) {
+        if (!Arrays.deepEquals(MapChunks.getHeightmap(chunkX, chunkZ), newHeight) && level == activeLevel) {
             MapChunks.putHeightMap(chunkX, chunkZ, newHeight);
         }
     }
