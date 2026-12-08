@@ -20,7 +20,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
@@ -53,7 +52,6 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
     private boolean dragging;
     private float lastDragX;
     private float lastDragY;
-    private int refreshCursor;
     private long tickCount;
 
     private final UIElement waypointLayer = new UIElement();
@@ -437,10 +435,7 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
             for (int localChunkZ = 0; localChunkZ < TILE_CHUNKS; localChunkZ++) {
                 long chunkZ = startChunkZ + localChunkZ;
                 if (chunkZ < Integer.MIN_VALUE || chunkZ > Integer.MAX_VALUE) continue;
-                //int cell = (localChunkX << 5) | localChunkZ;
-                //if (MapChunks.getStamp((int)chunkX, (int)chunkZ) == tile.stamps[cell]){
-                //    continue;
-                //}
+
                 long stamp = MapChunks.getStamp((int) chunkX, (int) chunkZ);
                 if (stamp != 0L) {
                     stamp = Math.max(stamp, Math.max(
@@ -545,13 +540,13 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
             int top = (int) y;
             int right = (int) Math.ceil(x + width);
             int bottom = (int) Math.ceil(y + height);
-            gfx.fill(left, top, right, bottom, 0xFF404040);
-            gfx.enableScissor(left, top, right, bottom);
-
             long baseTileX = menu.tileCoordinate(menu.centerX);
             long baseTileZ = menu.tileCoordinate(menu.centerZ);
             double offsetX = menu.centerX - baseTileX * TILE_SIZE;
             double offsetZ = menu.centerZ - baseTileZ * TILE_SIZE;
+            gfx.fill(left, top, right, bottom, 0xFF404040);
+            gfx.enableScissor(left, top, right, bottom);
+
             gfx.pose().pushPose();
             gfx.pose().translate(x + width / 2.0 - offsetX * menu.scale,
                     y + height / 2.0 - offsetZ * menu.scale, 0);
