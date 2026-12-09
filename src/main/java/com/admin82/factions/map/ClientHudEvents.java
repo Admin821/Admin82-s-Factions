@@ -51,6 +51,7 @@ public class ClientHudEvents {
 
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
+        MapTileCache.tick();
         if (!OPEN_MAP_KEY.consumeClick()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen == null && mc.player != null) MapMenu.open();

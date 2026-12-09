@@ -13,7 +13,8 @@ public class MapViewport {
     double centerX, centerZ, scale = 1.0;
     int canvasWidth = 1, canvasHeight = 1;
     void setCanvasSize(float w, float h){
-
+        canvasWidth = (int) Math.clamp(w, 1, Integer.MAX_VALUE);
+        canvasHeight = (int) Math.clamp(h, 1, Integer.MAX_VALUE);
     }      // clamps to >= 1
     double worldToScreenX(double worldX){
         return canvasWidth/2 + (worldX - centerX) * scale;
@@ -34,7 +35,7 @@ public class MapViewport {
 
     double minimumScale() {
         double guiScale = Minecraft.getInstance().getWindow().getGuiScale();
-        return 0.25 / Math.max(1.0, guiScale);
+        return 0.5 / Math.max(1.0, guiScale);
     }
 
     List<MapTileCache.TilePosition> visibleTiles() {

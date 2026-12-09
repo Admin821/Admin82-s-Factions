@@ -17,29 +17,25 @@ public class MapTileCache {
     // Stage 1 logic
     static void refresh(MapViewport viewport) {
         List<TilePosition> visible = viewport.visibleTiles();
-        Set<Long> visibleKeys = new HashSet<>();
         for (TilePosition position : visible) {
-            long key = tileKey(position.x(), position.z());
-            visibleKeys.add(key);
-            Tile tile = tiles.get(key);
             refreshTile(position);
-            if (tile != null) tile.lastSeenTick = tickCount;
         }
     }
-    @Nullable TerrainMapTexture texture(int tileX, int tileZ){
-
-        return new TerrainMapTexture(TILE_SIZE);
+    static @Nullable TerrainMapTexture texture(int tileX, int tileZ){
+        Tile tile = tiles.get(tileKey(tileX, tileZ));
+        return tile == null ? null : tile.texture;
     }
     // closes all textures
-    void clear(){
-
+    static void clear(){
+        for (Tile tile : tiles.values()) if (tile.texture != null) tile.texture.close();
+        tiles.clear();
     }
 
-    private void evictTiles(Set<Long> visibleKeys) {
+    private static void evictTiles() {
         Iterator<Map.Entry<Long, Tile>> iterator = tiles.entrySet().iterator();
         while (iterator.hasNext()) {
             Map.Entry<Long, Tile> entry = iterator.next();
-            if (!visibleKeys.contains(entry.getKey()) && tickCount - entry.getValue().lastSeenTick > TILE_CACHE_TTL) {
+            if (tickCount - entry.getValue().lastSeenTick > TILE_CACHE_TTL) {
                 if (entry.getValue().texture != null)
                     entry.getValue().texture.close();
                 iterator.remove();
@@ -47,15 +43,10 @@ public class MapTileCache {
         }
         while (tiles.size() > MAX_TILES) {
             Tile oldest = tiles.values().stream().min(Comparator.comparingLong(tile -> tile.lastSeenTick)).orElse(null);
-            if (oldest.texture == null) break;
             tiles.remove(oldest.key);
+            if (oldest.texture == null) continue;
             oldest.texture.close();
         }
-    }
-
-    private void releaseTextures() {
-        for (Tile tile : tiles.values()) if (tile.texture != null) tile.texture.close();
-        tiles.clear();
     }
 
     record TilePosition(int x, int z) {}
@@ -66,6 +57,11 @@ public class MapTileCache {
 
     static long tileKey(int tileX, int tileZ) {
         return ((long) tileX << 32) | (tileZ & 0xFFFFFFFFL);
+    }
+
+    static void tick(){
+        tickCount++;
+        evictTiles();
     }
 
     static final class Tile {
@@ -87,8 +83,13 @@ public class MapTileCache {
 
     private static void refreshTile(TilePosition position) {
         long key = tileKey(position.x(), position.z());
-        ResourceKey<Level> dim = Minecraft.getInstance().level.dimension();
+        Level level = Minecraft.getInstance().level;
+        if(level == null){
+            return;
+        }
+        ResourceKey<Level> dim = level.dimension();
         Tile tile = tiles.computeIfAbsent(key, k -> new Tile(k, null, tickCount, dim));
+        tile.lastSeenTick = tickCount;
         long version = MapChunks.getVersion();
         MapView view = MapView.current;
         if (version == tile.drawnVersion && view == tile.drawnView && tile.dim == dim) return;
@@ -134,8 +135,6 @@ public class MapTileCache {
         if (tile.texture != null) tile.texture.upload();
         tile.drawnVersion = version;   // the value read at the top, not a fresh getVersion()
         tile.drawnView = view;
-        tile.lastSeenTick = tickCount;
-
     }
 
 }

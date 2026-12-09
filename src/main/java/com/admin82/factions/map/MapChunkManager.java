@@ -270,6 +270,7 @@ public class MapChunkManager {
             loadingRegions.clear();
             ageMap.clear();
             MapChunks.clear();
+            MapTileCache.clear();
             return;
         }
 
@@ -291,6 +292,7 @@ public class MapChunkManager {
         loadingRegions.clear();
         ageMap.clear();
         MapChunks.clear();
+        MapTileCache.clear();
         regionStorage = new RegionStorage(resolveDimensionDir(dimLoc));
     }
 
