@@ -34,7 +34,6 @@ import java.util.*;
 @OnlyIn(Dist.CLIENT)
 public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMenu {
 
-    private final MapTileCache cache = new MapTileCache();
     private final MapViewport viewport = new MapViewport();
     @Nullable private ModularUI modularUI;
     private boolean dragging;
@@ -333,7 +332,7 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
     }
 
     private void tickMap() {
-        cache.refresh(viewport);
+        MapTileCache.refresh(viewport);
         Minecraft mc = Minecraft.getInstance();
         if (dragging && GLFW.glfwGetMouseButton(mc.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_LEFT) != GLFW.GLFW_PRESS) {
             dragging = false;
@@ -381,7 +380,7 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
             menu.viewport.canvasWidth = Math.max(1, (int) width);
             menu.viewport.canvasHeight = Math.max(1, (int) height);
             menu.viewport.clampScale();
-            MapRenderer.draw(gfx, menu.cache, menu.viewport, x, y, width, height, partialTick);
+            MapRenderer.draw(gfx, menu.viewport, x, y, width, height, partialTick);
             int left = (int) x;
             int top = (int) y;
 

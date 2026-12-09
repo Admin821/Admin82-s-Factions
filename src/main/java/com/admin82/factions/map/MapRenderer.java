@@ -10,7 +10,7 @@ import static com.admin82.factions.map.MapTileCache.tileKey;
 
 public class MapRenderer {
 
-    static void draw(GuiGraphics gfx, MapTileCache cache, MapViewport viewport, float x, float y, float width, float height, float partialTick){
+    static void draw(GuiGraphics gfx, MapViewport viewport, float x, float y, float width, float height, float partialTick){
         int left = (int) x;
         int top = (int) y;
         int right = (int) Math.ceil(x + width);
@@ -27,7 +27,7 @@ public class MapRenderer {
                 y + height / 2.0 - offsetZ * viewport.scale, 0);
         gfx.pose().scale((float) viewport.scale, (float) viewport.scale, 1);
         for (MapTileCache.TilePosition position : viewport.visibleTiles()) {
-            MapTileCache.Tile tile = cache.tiles.get(tileKey(position.x(), position.z()));
+            MapTileCache.Tile tile = MapTileCache.tiles.get(tileKey(position.x(), position.z()));
             if (tile != null && tile.texture != null) {
                 tile.texture.drawFull(gfx, (position.x() - baseTileX) * TILE_SIZE,
                         (position.z() - baseTileZ) * TILE_SIZE, TILE_SIZE, TILE_SIZE);

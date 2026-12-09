@@ -12,10 +12,10 @@ import static com.admin82.factions.map.MapChunkManager.requestRegionLoad;
 public class MapTileCache {
     static final int TILE_SIZE = 512, TILE_CHUNKS = 32, MAX_TILES = 64;
     static final long TILE_CACHE_TTL = 200;
-    long tickCount;
-    final Map<Long, Tile> tiles = new HashMap<>();
+    static long tickCount;
+    static final Map<Long, Tile> tiles = new HashMap<>();
     // Stage 1 logic
-    void refresh(MapViewport viewport) {
+    static void refresh(MapViewport viewport) {
         List<TilePosition> visible = viewport.visibleTiles();
         Set<Long> visibleKeys = new HashSet<>();
         for (TilePosition position : visible) {
@@ -85,7 +85,7 @@ public class MapTileCache {
         }
     }
 
-    private void refreshTile(TilePosition position) {
+    private static void refreshTile(TilePosition position) {
         long key = tileKey(position.x(), position.z());
         ResourceKey<Level> dim = Minecraft.getInstance().level.dimension();
         Tile tile = tiles.computeIfAbsent(key, k -> new Tile(k, null, tickCount, dim));
