@@ -43,6 +43,9 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
     private static final long TILE_CACHE_TTL = 200;
 
     private final Map<Long, Tile> tiles = new HashMap<>();
+
+    private final MapTileCache cache = new MapTileCache();
+    private final MapViewport viewport = new MapViewport();
     @Nullable private ModularUI modularUI;
     private double centerX;
     private double centerZ;
@@ -66,6 +69,8 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
         super(null, containerId);
         centerX = player.getX();
         centerZ = player.getZ();
+        viewport.centerX = player.getX();
+        viewport.centerZ = player.getZ();
         setModularUI(createModularUI(player));
     }
 
@@ -100,8 +105,8 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
             }
 
             if (event.button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
-                int blockX = Math.toIntExact(Math.round(screenToWorldX(event.x)));
-                int blockZ = Math.toIntExact(Math.round(screenToWorldZ(event.y)));
+                int blockX = Math.toIntExact(Math.round(viewport.screenToWorldX(event.x)));
+                int blockZ = Math.toIntExact(Math.round(viewport.screenToWorldZ(event.y)));
                 openCreatePopup(blockX, blockZ);
             }
         });
@@ -110,6 +115,8 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
             if (!dragging) return;
             centerX -= (event.x - lastDragX) / scale;
             centerZ -= (event.y - lastDragY) / scale;
+            viewport.centerX -= (event.x - lastDragX) / viewport.scale;
+            viewport.centerZ -= (event.y - lastDragY) / viewport.scale;
             lastDragX = event.x;
             lastDragY = event.y;
             updateWaypoints();
@@ -305,6 +312,8 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
         Button center = new Button().setText("Center map").setOnClick(e -> {
             centerX = wp.x();
             centerZ = wp.z();
+            viewport.centerX = wp.x();
+            viewport.centerZ = wp.z();
         });
         Button delete = new Button().setText("§cDelete").setOnClick(e -> {
             WaypointManager.remove(wp.id());
@@ -343,13 +352,16 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
 
     private void zoomAt(double direction, double mouseX, double mouseY) {
         if (direction == 0) return;
-        clampScale();
-        double oldScale = scale;
-        double minScale = minimumScale();
-        scale = direction > 0 ? Math.min(16.0, scale * 1.25) : Math.max(minScale, scale / 1.25);
-        if (scale == oldScale) return;
-        centerX += (mouseX - canvasWidth / 2.0) * (1.0 / oldScale - 1.0 / scale);
-        centerZ += (mouseY - canvasHeight / 2.0) * (1.0 / oldScale - 1.0 / scale);
+        viewport.clampScale();
+        double oldScale = viewport.scale;
+        double minScale = viewport.minimumScale();
+        //scale = direction > 0 ? Math.min(16.0, scale * 1.25) : Math.max(minScale, scale / 1.25);
+        viewport.scale = direction > 0 ? Math.min(16.0, viewport.scale * 1.25) : Math.max(minScale, viewport.scale / 1.25);
+        if (viewport.scale == oldScale) return;
+        //centerX += (mouseX - canvasWidth / 2.0) * (1.0 / oldScale - 1.0 / scale);
+        //centerZ += (mouseY - canvasHeight / 2.0) * (1.0 / oldScale - 1.0 / scale);
+        viewport.centerX += (mouseX - viewport.canvasWidth / 2.0) * (1.0 / oldScale - 1.0 / viewport.scale);
+        viewport.centerZ += (mouseY - viewport.canvasHeight / 2.0) * (1.0 / oldScale - 1.0 / viewport.scale);
         updateWaypoints();
     }
 
@@ -363,28 +375,29 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
     }
 
     private void tickMap() {
-        tickCount++;
+        cache.refresh(viewport);
+        //tickCount++;
         Minecraft mc = Minecraft.getInstance();
         if (dragging && GLFW.glfwGetMouseButton(mc.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_LEFT) != GLFW.GLFW_PRESS) {
             dragging = false;
         }
-        clampScale();
-
-        List<TilePosition> visible = visibleTiles();
-        Set<Long> visibleKeys = new HashSet<>();
-        for (TilePosition position : visible) {
-            long key = tileKey(position.x(), position.z());
-            visibleKeys.add(key);
-            Tile tile = tiles.get(key);
-            refreshTile(position);
-            if (tile != null) tile.lastSeenTick = tickCount;
-        }
-        //if (!visible.isEmpty()) {
-        //    TilePosition position = visible.get(Math.floorMod(refreshCursor, visible.size()));
-        //    refreshCursor = (refreshCursor + 1) % visible.size();
+        //clampScale();
+        //
+        //List<TilePosition> visible = visibleTiles();
+        //Set<Long> visibleKeys = new HashSet<>();
+        //for (TilePosition position : visible) {
+        //    long key = tileKey(position.x(), position.z());
+        //    visibleKeys.add(key);
+        //    Tile tile = tiles.get(key);
         //    refreshTile(position);
+        //    if (tile != null) tile.lastSeenTick = tickCount;
         //}
-        evictTiles(visibleKeys);
+        ////if (!visible.isEmpty()) {
+        ////    TilePosition position = visible.get(Math.floorMod(refreshCursor, visible.size()));
+        ////    refreshCursor = (refreshCursor + 1) % visible.size();
+        ////    refreshTile(position);
+        ////}
+        //evictTiles(visibleKeys);
         updateWaypoints();
     }
 
@@ -533,49 +546,54 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
         @Override
         protected void drawInternal(GuiGraphics gfx, float mouseX, float mouseY, float x, float y,
                                     float width, float height, float partialTick) {
-            menu.canvasWidth = Math.max(1, (int) width);
-            menu.canvasHeight = Math.max(1, (int) height);
-            menu.clampScale();
+            //menu.canvasWidth = Math.max(1, (int) width);
+            //menu.canvasHeight = Math.max(1, (int) height);
+            menu.viewport.canvasWidth = Math.max(1, (int) width);
+            menu.viewport.canvasHeight = Math.max(1, (int) height);
+            //menu.clampScale();
+            menu.viewport.clampScale();
+            MapRenderer.draw(gfx, menu.cache, menu.viewport, x, y, width, height, partialTick);
             int left = (int) x;
             int top = (int) y;
-            int right = (int) Math.ceil(x + width);
-            int bottom = (int) Math.ceil(y + height);
-            long baseTileX = menu.tileCoordinate(menu.centerX);
-            long baseTileZ = menu.tileCoordinate(menu.centerZ);
-            double offsetX = menu.centerX - baseTileX * TILE_SIZE;
-            double offsetZ = menu.centerZ - baseTileZ * TILE_SIZE;
-            gfx.fill(left, top, right, bottom, 0xFF404040);
-            gfx.enableScissor(left, top, right, bottom);
-
-            gfx.pose().pushPose();
-            gfx.pose().translate(x + width / 2.0 - offsetX * menu.scale,
-                    y + height / 2.0 - offsetZ * menu.scale, 0);
-            gfx.pose().scale((float) menu.scale, (float) menu.scale, 1);
-            for (TilePosition position : menu.visibleTiles()) {
-                Tile tile = menu.tiles.get(tileKey(position.x(), position.z()));
-                if (tile != null && tile.texture != null) {
-                    tile.texture.drawFull(gfx, (position.x() - baseTileX) * TILE_SIZE,
-                            (position.z() - baseTileZ) * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-                }
-            }
-            gfx.pose().popPose();
-
-            Player player = Minecraft.getInstance().player;
-            if (player != null) {
-                double markerX = x + width / 2.0 + (player.getX() - menu.centerX) * menu.scale;
-                double markerY = y + height / 2.0 + (player.getZ() - menu.centerZ) * menu.scale;
-                if (markerX >= x - 5 && markerX <= x + width + 5 && markerY >= y - 5 && markerY <= y + height + 5) {
-                    gfx.pose().pushPose();
-                    gfx.pose().translate(markerX, markerY, 10f);
-                    gfx.pose().mulPose(Axis.ZP.rotationDegrees(player.getViewYRot(partialTick)));
-                    gfx.fill(-2, -3, 2, 2, 0xFF000000);
-                    gfx.fill(-1, -4, 1, 3, 0xFF000000);
-                    gfx.fill(-1, -2, 1, 2, 0xFFFFFFFF);
-                    gfx.fill(0, 2, 1, 3, 0xFFFF3333);
-                    gfx.pose().popPose();
-                }
-            }
-            gfx.disableScissor();
+            //int right = (int) Math.ceil(x + width);
+            //int bottom = (int) Math.ceil(y + height);
+            //long baseTileX = menu.tileCoordinate(menu.centerX);
+            //long baseTileZ = menu.tileCoordinate(menu.centerZ);
+            //double offsetX = menu.centerX - baseTileX * TILE_SIZE;
+            //double offsetZ = menu.centerZ - baseTileZ * TILE_SIZE;
+            //
+            //gfx.fill(left, top, right, bottom, 0xFF404040);
+            //gfx.enableScissor(left, top, right, bottom);
+            //
+            //gfx.pose().pushPose();
+            //gfx.pose().translate(x + width / 2.0 - offsetX * menu.scale,
+            //        y + height / 2.0 - offsetZ * menu.scale, 0);
+            //gfx.pose().scale((float) menu.scale, (float) menu.scale, 1);
+            //for (TilePosition position : menu.visibleTiles()) {
+            //    Tile tile = menu.tiles.get(tileKey(position.x(), position.z()));
+            //    if (tile != null && tile.texture != null) {
+            //        tile.texture.drawFull(gfx, (position.x() - baseTileX) * TILE_SIZE,
+            //                (position.z() - baseTileZ) * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+            //    }
+            //}
+            //gfx.pose().popPose();
+            //
+            //Player player = Minecraft.getInstance().player;
+            //if (player != null) {
+            //    double markerX = x + width / 2.0 + (player.getX() - menu.centerX) * menu.scale;
+            //    double markerY = y + height / 2.0 + (player.getZ() - menu.centerZ) * menu.scale;
+            //    if (markerX >= x - 5 && markerX <= x + width + 5 && markerY >= y - 5 && markerY <= y + height + 5) {
+            //        gfx.pose().pushPose();
+            //        gfx.pose().translate(markerX, markerY, 10f);
+            //        gfx.pose().mulPose(Axis.ZP.rotationDegrees(player.getViewYRot(partialTick)));
+            //        gfx.fill(-2, -3, 2, 2, 0xFF000000);
+            //        gfx.fill(-1, -4, 1, 3, 0xFF000000);
+            //        gfx.fill(-1, -2, 1, 2, 0xFFFFFFFF);
+            //        gfx.fill(0, 2, 1, 3, 0xFFFF3333);
+            //        gfx.pose().popPose();
+            //    }
+            //}
+            //gfx.disableScissor();
 
             if (mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height) {
                 long blockX = (long) Math.floor(menu.centerX + (mouseX - x - width / 2.0) / menu.scale);

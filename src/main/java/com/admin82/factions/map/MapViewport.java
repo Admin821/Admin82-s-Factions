@@ -1,5 +1,7 @@
 package com.admin82.factions.map;
 
+import net.minecraft.client.Minecraft;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -20,11 +22,21 @@ public class MapViewport {
         return canvasHeight/2 + (worldZ - centerZ) * scale;
     }
     double screenToWorldX(double screenX){
-        return 0d;
+        return (centerX + (screenX - canvasWidth / 2.0) / scale);
     }
     double screenToWorldZ(double screenY){
-        return 0d;
+        return (centerZ + (screenY - canvasHeight / 2.0) / scale);
     }
+
+    void clampScale() {
+        scale = Math.max(minimumScale(), Math.min(16.0, scale));
+    }
+
+    double minimumScale() {
+        double guiScale = Minecraft.getInstance().getWindow().getGuiScale();
+        return 0.25 / Math.max(1.0, guiScale);
+    }
+
     List<MapTileCache.TilePosition> visibleTiles() {
         double halfWidth = Math.max(1, canvasWidth) / (2.0 * scale);
         double halfHeight = Math.max(1, canvasHeight) / (2.0 * scale);
