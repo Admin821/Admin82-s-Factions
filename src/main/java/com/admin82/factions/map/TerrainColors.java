@@ -123,7 +123,7 @@ public final class TerrainColors {
             int base;
             base = 0xCE490A;
             int depth = 1;
-            while (depth < 16 && level.getFluidState(p.setY(wySurface - depth)).is(FluidTags.WATER)) depth++;
+            while (depth < 16 && level.getFluidState(p.setY(wySurface - depth)).is(FluidTags.LAVA)) depth++;
             float f = Math.max(0.20f, 1.0f - depth * 0.05f);
             return 0x01000000
                     | ((int) (((base >> 16) & 0xFF) * f) << 16)
