@@ -150,60 +150,60 @@ public class MapChunkManager {
         if(!player.level().isClientSide()){
             return;
         }
-        if (player != Minecraft.getInstance().player) return;
-        Vec3 position = player.position();
-        double px = position.x;
-        double pz = position.z;
-        if(MapHud.SQUARE_TEXTURE != null){
-            int x = Mth.floor(px) >> 4;
-            int z = Mth.floor(pz) >> 4;
-            float subX = (float) (px - (x << 4)) + 8;
-            float subZ = (float) (pz - (z << 4)) + 8;
-            MapHud.SQUARE_TEXTURE.setSubPixelOffset(subX, subZ);
-
-            // Read the version before drawing so data stored mid-draw triggers a redraw next tick.
-            long version = MapChunks.getVersion();
-            MapView view = MapView.current;
-            boolean sameLayout = x == hudChunkX && z == hudChunkZ && view == hudView;
-            if (sameLayout && version == hudVersion) {
-                return;
-            }
-            if (!sameLayout) {
-                // Every cell now shows a different chunk or shading mode.
-                Arrays.fill(hudStamps, -1L);
-            }
-            hudChunkX = x;
-            hudChunkZ = z;
-            hudVersion = version;
-            hudView = view;
-
-            for(int xi = 0; xi < 32; xi++){
-                for(int zi = 0; zi < 32; zi++){
-                    int cx = xi + x - 16;
-                    int cz = zi + z - 16;
-                    // drawChunk also reads the north and west heightmaps, so they count as inputs.
-                    // Stamps are read before the data, so a concurrent write is picked up next tick.
-                    long stamp = MapChunks.getStamp(cx, cz);
-                    if (stamp != 0L) {
-                        stamp = Math.max(stamp, Math.max(
-                                MapChunks.getStamp(cx, cz - 1), MapChunks.getStamp(cx - 1, cz)));
-                    }
-                    int cell = (xi << 5) | zi;
-                    if (stamp == hudStamps[cell]) {
-                        if (stamp == 0L) requestRegionLoad(cx >> 5, cz >> 5);
-                        continue;
-                    }
-                    hudStamps[cell] = stamp;
-                    int[][] colors = getSlice(cx, cz, Integer.MAX_VALUE);
-                    if(colors != null) {
-                        MapView.drawChunk(MapHud.SQUARE_TEXTURE, xi << 4, zi << 4, cx, cz, colors);
-                    } else {
-                        MapHud.SQUARE_TEXTURE.clearRect(xi << 4, zi << 4, 16, 16);
-                    }
-                }
-            }
-            MapHud.SQUARE_TEXTURE.upload();
-        }
+        //if (player != Minecraft.getInstance().player) return;
+        //Vec3 position = player.position();
+        //double px = position.x;
+        //double pz = position.z;
+        //if(MapHud.SQUARE_TEXTURE != null){
+        //    int x = Mth.floor(px) >> 4;
+        //    int z = Mth.floor(pz) >> 4;
+        //    float subX = (float) (px - (x << 4)) + 8;
+        //    float subZ = (float) (pz - (z << 4)) + 8;
+        //    MapHud.SQUARE_TEXTURE.setSubPixelOffset(subX, subZ);
+        //
+        //    // Read the version before drawing so data stored mid-draw triggers a redraw next tick.
+        //    long version = MapChunks.getVersion();
+        //    MapView view = MapView.current;
+        //    boolean sameLayout = x == hudChunkX && z == hudChunkZ && view == hudView;
+        //    if (sameLayout && version == hudVersion) {
+        //        return;
+        //    }
+        //    if (!sameLayout) {
+        //        // Every cell now shows a different chunk or shading mode.
+        //        Arrays.fill(hudStamps, -1L);
+        //    }
+        //    hudChunkX = x;
+        //    hudChunkZ = z;
+        //    hudVersion = version;
+        //    hudView = view;
+        //
+        //    for(int xi = 0; xi < 32; xi++){
+        //        for(int zi = 0; zi < 32; zi++){
+        //            int cx = xi + x - 16;
+        //            int cz = zi + z - 16;
+        //            // drawChunk also reads the north and west heightmaps, so they count as inputs.
+        //            // Stamps are read before the data, so a concurrent write is picked up next tick.
+        //            long stamp = MapChunks.getStamp(cx, cz);
+        //            if (stamp != 0L) {
+        //                stamp = Math.max(stamp, Math.max(
+        //                        MapChunks.getStamp(cx, cz - 1), MapChunks.getStamp(cx - 1, cz)));
+        //            }
+        //            int cell = (xi << 5) | zi;
+        //            if (stamp == hudStamps[cell]) {
+        //                if (stamp == 0L) requestRegionLoad(cx >> 5, cz >> 5);
+        //                continue;
+        //            }
+        //            hudStamps[cell] = stamp;
+        //            int[][] colors = getSlice(cx, cz, Integer.MAX_VALUE);
+        //            if(colors != null) {
+        //                MapView.drawChunk(MapHud.SQUARE_TEXTURE, xi << 4, zi << 4, cx, cz, colors);
+        //            } else {
+        //                MapHud.SQUARE_TEXTURE.clearRect(xi << 4, zi << 4, 16, 16);
+        //            }
+        //        }
+        //    }
+        //    MapHud.SQUARE_TEXTURE.upload();
+        //}
     }
 
     public static int[][] getSlice(int x, int z, int depth){
