@@ -97,7 +97,7 @@ public final class TerrainColors {
         }
     }
 
-    static int computeBlockColorWithExep(Level level, int wx, int wz) throws Exception {
+    static int computeBlockColorWithExep(Level level, ChunkTintGetter tint, int wx, int wz) throws Exception {
 
         // Water
         int wySurface = level.getHeight(Heightmap.Types.WORLD_SURFACE, wx, wz) - 1;
@@ -107,7 +107,7 @@ public final class TerrainColors {
         if (level.getFluidState(p).is(FluidTags.WATER)) {
             int base;
             try {
-                base = BiomeColors.getAverageWaterColor(level, p);
+                base = tint.biomeAt(p).value().getWaterColor();
             } catch (Exception e) {
                 base = 0x3F76E4;
             }
@@ -139,7 +139,7 @@ public final class TerrainColors {
         var state = level.getBlockState(pos);
 
         // Texture colour: baked top-face sprite → biome tint multiplied on top
-        int col = getBlockRenderColorWithExep(state, level, pos);
+        int col = getBlockRenderColorWithExep(state, tint, pos);
         col = saturateColor(col, 1.35f);
 
         //// Tiny positional jitter breaks up uniform surfaces (±4%)
@@ -215,7 +215,7 @@ public final class TerrainColors {
 
     @OnlyIn(Dist.CLIENT)
     private static int getBlockRenderColorWithExep(BlockState state,
-                                           Level level, BlockPos pos) throws Exception {
+                                           ChunkTintGetter level, BlockPos pos) throws Exception {
             var mc    = Minecraft.getInstance();
             var model = mc.getBlockRenderer().getBlockModel(state);
             var quads = model.getQuads(state, Direction.UP,

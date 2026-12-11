@@ -5,6 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -319,12 +320,16 @@ public class MapChunkManager {
         int color;
         long packedPos = MapChunks.packChunkPos(chunkX, chunkZ);
 
+        LevelChunk chunk = level.getChunkSource().getChunk(chunkX, chunkZ, false);
+        if (chunk == null) { ageMap.put(packedPos, (byte) 0); return; }
+        ChunkTintGetter tint = new ChunkTintGetter(level, chunk);
+
         for(int x = 0; x < 16; x++){
             for(int z = 0; z < 16; z++){
                 blockX = startX + x;
                 blockZ = startZ + z;
                 try {
-                    color = TerrainColors.computeBlockColorWithExep(level, blockX, blockZ);
+                    color = TerrainColors.computeBlockColorWithExep(level, tint, blockX, blockZ);
                 } catch (Exception e){
                     ageMap.put(packedPos, (byte) 0);
                     return;
