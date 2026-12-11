@@ -2,29 +2,20 @@ package com.admin82.factions.map;
 
 import com.admin82.factions.AdminsFactions;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.telemetry.events.WorldLoadEvent;
-import net.minecraft.client.telemetry.events.WorldUnloadEvent;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Mth;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.Set;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -65,13 +56,6 @@ public class MapChunkManager {
 
     private static final ConcurrentHashMap<Long, Byte> ageMap = new ConcurrentHashMap<>();
     private static volatile byte iter = 1;
-
-    // State of the last HUD minimap redraw; hudView == null means it was never drawn.
-    private static int hudChunkX, hudChunkZ;
-    private static long hudVersion;
-    private static MapView hudView = null;
-    // Data stamp each HUD cell (xi * 32 + zi) was last drawn with; -1 = must redraw.
-    private static final long[] hudStamps = new long[32 * 32];
 
     public void run(Level level){
         if (iter == 0){
@@ -142,68 +126,6 @@ public class MapChunkManager {
             }
         }
         iter = (byte) (currentIter + 1);
-    }
-
-    @SubscribeEvent
-    public static void playerTickEvent(PlayerTickEvent.Post event){
-        Player player = event.getEntity();
-        if(!player.level().isClientSide()){
-            return;
-        }
-        //if (player != Minecraft.getInstance().player) return;
-        //Vec3 position = player.position();
-        //double px = position.x;
-        //double pz = position.z;
-        //if(MapHud.SQUARE_TEXTURE != null){
-        //    int x = Mth.floor(px) >> 4;
-        //    int z = Mth.floor(pz) >> 4;
-        //    float subX = (float) (px - (x << 4)) + 8;
-        //    float subZ = (float) (pz - (z << 4)) + 8;
-        //    MapHud.SQUARE_TEXTURE.setSubPixelOffset(subX, subZ);
-        //
-        //    // Read the version before drawing so data stored mid-draw triggers a redraw next tick.
-        //    long version = MapChunks.getVersion();
-        //    MapView view = MapView.current;
-        //    boolean sameLayout = x == hudChunkX && z == hudChunkZ && view == hudView;
-        //    if (sameLayout && version == hudVersion) {
-        //        return;
-        //    }
-        //    if (!sameLayout) {
-        //        // Every cell now shows a different chunk or shading mode.
-        //        Arrays.fill(hudStamps, -1L);
-        //    }
-        //    hudChunkX = x;
-        //    hudChunkZ = z;
-        //    hudVersion = version;
-        //    hudView = view;
-        //
-        //    for(int xi = 0; xi < 32; xi++){
-        //        for(int zi = 0; zi < 32; zi++){
-        //            int cx = xi + x - 16;
-        //            int cz = zi + z - 16;
-        //            // drawChunk also reads the north and west heightmaps, so they count as inputs.
-        //            // Stamps are read before the data, so a concurrent write is picked up next tick.
-        //            long stamp = MapChunks.getStamp(cx, cz);
-        //            if (stamp != 0L) {
-        //                stamp = Math.max(stamp, Math.max(
-        //                        MapChunks.getStamp(cx, cz - 1), MapChunks.getStamp(cx - 1, cz)));
-        //            }
-        //            int cell = (xi << 5) | zi;
-        //            if (stamp == hudStamps[cell]) {
-        //                if (stamp == 0L) requestRegionLoad(cx >> 5, cz >> 5);
-        //                continue;
-        //            }
-        //            hudStamps[cell] = stamp;
-        //            int[][] colors = getSlice(cx, cz, Integer.MAX_VALUE);
-        //            if(colors != null) {
-        //                MapView.drawChunk(MapHud.SQUARE_TEXTURE, xi << 4, zi << 4, cx, cz, colors);
-        //            } else {
-        //                MapHud.SQUARE_TEXTURE.clearRect(xi << 4, zi << 4, 16, 16);
-        //            }
-        //        }
-        //    }
-        //    MapHud.SQUARE_TEXTURE.upload();
-        //}
     }
 
     public static int[][] getSlice(int x, int z, int depth){

@@ -18,12 +18,10 @@ import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.Nullable;
@@ -347,24 +345,6 @@ public class MapMenu extends AbstractContainerMenu implements IModularUIHolderMe
 
     @Override public ItemStack quickMoveStack(Player player, int slot) { return ItemStack.EMPTY; }
     @Override public boolean stillValid(Player player) { return true; }
-
-    private static final class Tile {
-        private final long key;
-        @Nullable
-        private TerrainMapTexture texture;
-        long[] stamps = new long[1024];
-        long drawnVersion = -1;
-        MapView drawnView;
-        ResourceKey<Level> dim;
-        private long lastSeenTick;
-
-        private Tile(long key, TerrainMapTexture texture, long lastSeenTick, ResourceKey<Level> dim) {
-            this.key = key;
-            this.texture = texture;
-            this.lastSeenTick = lastSeenTick;
-            this.dim = dim;
-        }
-    }
 
     private static final class MapPainter extends ColorRectTexture {
         private final MapMenu menu;

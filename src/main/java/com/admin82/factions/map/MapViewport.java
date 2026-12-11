@@ -17,10 +17,10 @@ public class MapViewport {
         canvasHeight = (int) Math.clamp(h, 1, Integer.MAX_VALUE);
     }      // clamps to >= 1
     double worldToScreenX(double worldX){
-        return canvasWidth/2 + (worldX - centerX) * scale;
+        return canvasWidth/2.0 + (worldX - centerX) * scale;
     }
     double worldToScreenY(double worldZ){
-        return canvasHeight/2 + (worldZ - centerZ) * scale;
+        return canvasHeight/2.0 + (worldZ - centerZ) * scale;
     }
     double screenToWorldX(double screenX){
         return (centerX + (screenX - canvasWidth / 2.0) / scale);

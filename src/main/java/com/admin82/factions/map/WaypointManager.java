@@ -239,9 +239,6 @@ public final class WaypointManager {
             return null;
         }
         java.util.Map<String, Waypoint> snapshot = snapshotWaypoints();
-        //if (snapshot.isEmpty()) {
-            //return null;  allow empty waypoint list if all are removed
-        //}
         return IO_EXECUTOR.submit(() -> {
             try {
                 targetStorage.saveWaypoints(snapshot, mergeExisting);

@@ -43,6 +43,7 @@ public class MapTileCache {
         }
         while (tiles.size() > MAX_TILES) {
             Tile oldest = tiles.values().stream().min(Comparator.comparingLong(tile -> tile.lastSeenTick)).orElse(null);
+            if (tickCount - oldest.lastSeenTick <= 1) break;
             tiles.remove(oldest.key);
             if (oldest.texture == null) continue;
             oldest.texture.close();
