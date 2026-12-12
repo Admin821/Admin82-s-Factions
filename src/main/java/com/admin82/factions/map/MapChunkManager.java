@@ -130,14 +130,14 @@ public class MapChunkManager {
     }
 
     public static int[][] getSlice(int x, int z, int depth){
-        if(!MapChunks.hasSlice(x, z, depth)){
+        if(!MapChunks.hasCollum(x, z)){
             requestRegionLoad(x >> 5, z >> 5);
         }
         return MapChunks.getSlice(x, z, depth);
     }
 
     public static short[][] getHeightmap(int x, int z){
-        if(!MapChunks.hasSlice(x, z, Integer.MAX_VALUE)){
+        if(!MapChunks.hasCollum(x, z)){
             requestRegionLoad(x >> 5, z >> 5);
         }
         return MapChunks.getHeightmap(x, z);

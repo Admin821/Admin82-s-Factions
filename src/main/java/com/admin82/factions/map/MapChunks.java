@@ -48,6 +48,13 @@ public final class MapChunks {
     }
 
     public static boolean hasSlice(int chunkX, int chunkZ, int depthY){
+        ChunkColorColumn chunk = chunks.get(packChunkPos(chunkX, chunkZ));
+        if (chunk != null)
+            return chunk.slices.containsKey(depthY);
+        return false;
+    }
+
+    public static boolean hasCollum(int chunkX, int chunkZ){
         return chunks.containsKey(packChunkPos(chunkX, chunkZ));
     }
 
