@@ -85,5 +85,6 @@
   "adminsfactions.configuration.items": "Item List",
   "adminsfactions.configuration.logDirtBlock": "Log Dirt Block",
   "adminsfactions.configuration.magicNumberIntroduction": "Magic Number Text",
-  "adminsfactions.configuration.magicNumber": "Magic Number"
+  "adminsfactions.configuration.magicNumber": "Magic Number",
+  "key.adminsfactions.toggle_cave": "Toggle Cave Mode"
 }

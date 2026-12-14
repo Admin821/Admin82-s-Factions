@@ -71,6 +71,7 @@ public class MapTileCache {
         long[] stamps = new long[1024];
         long drawnVersion = -1;
         MapView drawnView;
+        int drawnLayer;
         ResourceKey<Level> dim;
         private long lastSeenTick;
 
@@ -93,8 +94,9 @@ public class MapTileCache {
         tile.lastSeenTick = tickCount;
         long version = MapChunks.getVersion();
         MapView view = MapView.current;
-        if (version == tile.drawnVersion && view == tile.drawnView && tile.dim == dim) return;
-        if (view != tile.drawnView || tile.dim != dim) Arrays.fill(tile.stamps, -1L);
+        int layer = MapChunkManager.MapLayer.current;
+        if (version == tile.drawnVersion && view == tile.drawnView && tile.dim == dim && layer == tile.drawnLayer) return;
+        if (view != tile.drawnView || tile.dim != dim || layer != tile.drawnLayer) Arrays.fill(tile.stamps, -1L);
         tile.dim = dim;
         TerrainMapTexture texture = tile.texture;
 
@@ -117,7 +119,7 @@ public class MapTileCache {
                     continue;
                 }
                 tile.stamps[cell] = stamp;
-                int[][] colors = MapChunkManager.getSlice((int) chunkX, (int) chunkZ, Integer.MAX_VALUE);
+                int[][] colors = MapChunkManager.getSlice((int) chunkX, (int) chunkZ, layer);
                 if (colors == null) {
                     if (texture != null) texture.clearRect(localChunkX * 16, localChunkZ * 16, 16, 16);
                     continue;
@@ -128,7 +130,7 @@ public class MapTileCache {
                     tile.texture = texture;
                 }
 
-                MapView.drawChunk(texture, localChunkX * 16, localChunkZ * 16, (int) chunkX, (int) chunkZ, colors);
+                MapView.drawChunk(texture, localChunkX * 16, localChunkZ * 16, (int) chunkX, (int) chunkZ, colors, layer);
 
             }
         }
@@ -136,6 +138,7 @@ public class MapTileCache {
         if (tile.texture != null) tile.texture.upload();
         tile.drawnVersion = version;   // the value read at the top, not a fresh getVersion()
         tile.drawnView = view;
+        tile.drawnLayer = layer;
     }
 
 }

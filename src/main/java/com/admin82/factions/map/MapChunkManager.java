@@ -3,8 +3,10 @@ package com.admin82.factions.map;
 import com.admin82.factions.AdminsFactions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -124,6 +126,20 @@ public class MapChunkManager {
                         }
                     }
                 }
+            }
+            if (MapLayer.caveEnabled) {
+                int layer = MapLayer.of(player.getBlockY());
+                MapLayer.current = layer;
+                if ((player.tickCount % 20) == 0) {
+                    for (int xi = startX; xi < startX + (renderDistance * 2); xi++)
+                        for (int zi = startZ; zi < startZ + (renderDistance * 2); zi++) {
+                            final int cx = xi, cz = zi;
+                            try { MAP_EXECUTOR.execute(() -> updateCave(cx, cz, layer, level)); }
+                            catch (RejectedExecutionException ignored) {}
+                        }
+                }
+            } else {
+                MapLayer.current = MapLayer.SURFACE;
             }
         }
         iter = (byte) (currentIter + 1);
@@ -304,9 +320,43 @@ public class MapChunkManager {
         });
     }
 
-    private void update(int chunkX, int chunkZ, int depthY, Level level){
+    private static final int NO_CAVE = 0x101010;
+
+    private static void updateCave(int chunkX, int chunkZ, int layer, Level level) {
+        if (level != activeLevel) return;
+        LevelChunk chunk = level.getChunkSource().getChunk(chunkX, chunkZ, false);
+        if (chunk == null) return;
+        ChunkTintGetter tint = new ChunkTintGetter(level, chunk);
+
+        int top    = Math.min(layer * 16 + 15, level.getMaxBuildHeight() - 1);
+        int bottom = Math.max(layer * 16 - 16, level.getMinBuildHeight());
         int[][] newSlice = new int[16][16];
-        MapChunks.putSlice(chunkX, chunkZ, depthY, newSlice);
+        var p = new BlockPos.MutableBlockPos();
+
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                int wx = (chunkX << 4) + x, wz = (chunkZ << 4) + z;
+                int y = top;
+                while (y >= bottom && !isOpen(chunk, p.set(wx, y, wz))) y--;
+                boolean foundAir = y >= bottom;
+                while (y >= bottom && isOpen(chunk, p.set(wx, y, wz))) y--;
+                if (!foundAir || y < bottom) { newSlice[x][z] = NO_CAVE; continue; }
+                try {
+                    p.set(wx, y, wz);
+                    newSlice[x][z] = TerrainColors.computeCaveColorWithExep(level, tint, chunk.getBlockState(p), p);
+                } catch (Exception e) {
+                    return;
+                }
+            }
+        }
+        if (level == activeLevel && !Arrays.deepEquals(MapChunks.getSlice(chunkX, chunkZ, layer), newSlice)) {
+            MapChunks.putSlice(chunkX, chunkZ, layer, newSlice);
+        }
+    }
+
+    private static boolean isOpen(LevelChunk chunk, BlockPos p) {
+        BlockState s = chunk.getBlockState(p);
+        return s.isAir() || (s.getFluidState().isEmpty() && s.getCollisionShape(chunk, p).isEmpty());
     }
 
     private static void updateSurface(int chunkX, int chunkZ, Level level, byte currentIter){
@@ -340,12 +390,20 @@ public class MapChunkManager {
         }
         ageMap.put(packedPos,currentIter);
         // Only store real changes, so unchanged rescans do not invalidate the renderers.
-        if (!Arrays.deepEquals(MapChunks.getSlice(chunkX, chunkZ, Integer.MAX_VALUE), newSlice) && level == activeLevel) {
-            MapChunks.putSlice(chunkX, chunkZ, Integer.MAX_VALUE, newSlice);
+        if (!Arrays.deepEquals(MapChunks.getSlice(chunkX, chunkZ, MapLayer.SURFACE), newSlice) && level == activeLevel) {
+            MapChunks.putSlice(chunkX, chunkZ, MapLayer.SURFACE, newSlice);
         }
         if (!Arrays.deepEquals(MapChunks.getHeightmap(chunkX, chunkZ), newHeight) && level == activeLevel) {
             MapChunks.putHeightMap(chunkX, chunkZ, newHeight);
         }
+    }
+
+    public final class MapLayer {
+        public static final int SURFACE = Integer.MAX_VALUE;
+        public static volatile boolean caveEnabled = false;
+        public static volatile int current = SURFACE;
+
+        public static int of(int blockY) { return Math.floorDiv(blockY, 16); }
     }
 
     static ThreadFactory namedDaemonFactory(String prefix) {

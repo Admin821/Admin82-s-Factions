@@ -21,6 +21,9 @@ public class ClientHudEvents {
     public static final KeyMapping OPEN_MAP_KEY = new KeyMapping(
             "key.adminsfactions.open_map", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_M,
             "key.categories.adminsfactions");
+    public static final KeyMapping TOGGLE_CAVE_KEY = new KeyMapping(
+            "key.adminsfactions.toggle_cave", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_N,
+            "key.categories.adminsfactions");
 
     private static int lastWidth = -1;
     private static int lastHeight = -1;
@@ -53,6 +56,7 @@ public class ClientHudEvents {
     public static void onClientTick(ClientTickEvent.Post event) {
         MapTileCache.tick();
         MapHud.tick();
+        while(TOGGLE_CAVE_KEY.consumeClick()) MapChunkManager.MapLayer.caveEnabled = !MapChunkManager.MapLayer.caveEnabled;
         if (!OPEN_MAP_KEY.consumeClick()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen == null && mc.player != null) MapMenu.open();
@@ -66,5 +70,6 @@ final class ClientMapKeyRegistration {
     @SubscribeEvent
     public static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
         event.register(ClientHudEvents.OPEN_MAP_KEY);
+        event.register(ClientHudEvents.TOGGLE_CAVE_KEY);
     }
 }

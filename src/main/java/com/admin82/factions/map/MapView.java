@@ -5,11 +5,11 @@ public enum MapView {
 
     public static volatile MapView current = HILLSHADE;
 
-    public static void drawChunk(TerrainMapTexture tex, int px, int pz, int chunkX, int chunkZ, int[][] colors) {
+    public static void drawChunk(TerrainMapTexture tex, int px, int pz, int chunkX, int chunkZ, int[][] colors, int layer) {
         short[][] h  = MapChunks.getHeightmap(chunkX, chunkZ);
         short[][] hN = MapChunks.getHeightmap(chunkX, chunkZ - 1);
         short[][] hW = MapChunks.getHeightmap(chunkX - 1, chunkZ);
-        MapView mode = current;
+        MapView mode = layer == MapChunkManager.MapLayer.SURFACE ? current : FLAT;
         for (int x = 0; x < 16; x++) {
             for (int z = 0; z < 16; z++) {
                 int rgb = colors[x][z];

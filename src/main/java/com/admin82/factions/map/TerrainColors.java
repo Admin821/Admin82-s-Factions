@@ -104,6 +104,69 @@ public final class TerrainColors {
         if (wySurface < level.getMinBuildHeight()) wySurface = level.getMinBuildHeight();
 
         var p = new BlockPos.MutableBlockPos(wx, wySurface, wz);
+        if(!level.getFluidState(p).isEmpty()){
+            return fluidColorAt(level, tint, p);
+        }
+        //if (level.getFluidState(p).is(FluidTags.WATER)) {
+        //    int base;
+        //    try {
+        //        base = tint.biomeAt(p).value().getWaterColor();
+        //    } catch (Exception e) {
+        //        base = 0x3F76E4;
+        //    }
+        //    int depth = 1;
+        //    while (depth < 16 && level.getFluidState(p.setY(wySurface - depth)).is(FluidTags.WATER)) depth++;
+        //    float f = Math.max(0.20f, 1.0f - depth * 0.05f);
+        //    return 0x01000000
+        //            | ((int) (((base >> 16) & 0xFF) * f) << 16)
+        //            | ((int) (((base >> 8) & 0xFF) * f) << 8)
+        //            | (int) ((base & 0xFF) * f);
+        //}
+        //if (level.getFluidState(p).is(FluidTags.LAVA)) {
+        //    int base;
+        //    base = 0xCE490A;
+        //    int depth = 1;
+        //    while (depth < 16 && level.getFluidState(p.setY(wySurface - depth)).is(FluidTags.LAVA)) depth++;
+        //    float f = Math.max(0.20f, 1.0f - depth * 0.05f);
+        //    return 0x01000000
+        //            | ((int) (((base >> 16) & 0xFF) * f) << 16)
+        //            | ((int) (((base >> 8) & 0xFF) * f) << 8)
+        //            | (int) ((base & 0xFF) * f);
+        //}
+
+        // Land
+        int wyTop = level.getHeight(Heightmap.Types.MOTION_BLOCKING, wx, wz) - 1;
+        if (wyTop < level.getMinBuildHeight()) wyTop = level.getMinBuildHeight();
+
+        var pos = new BlockPos(wx, wyTop, wz);
+        var state = level.getBlockState(pos);
+
+        // Texture colour: baked top-face sprite → biome tint multiplied on top
+        int col = landColorAt(state, tint, pos);
+        //col = saturateColor(col, 1.35f);
+
+        float total = 1;
+
+        int r = Math.min(255, Math.max(0, (int) (((col >> 16) & 0xFF) * total)));
+        int g = Math.min(255, Math.max(0, (int) (((col >> 8) & 0xFF) * total)));
+        int b = Math.min(255, Math.max(0, (int) ((col & 0xFF) * total)));
+        return (r << 16) | (g << 8) | b;
+    }
+
+    static int computeCaveColorWithExep(Level level, ChunkTintGetter tint, BlockState floor, BlockPos.MutableBlockPos p) throws Exception {
+        int fluid = fluidColorAt(level, tint, p);
+        if (fluid != -1) return fluid;
+        return landColorAt(floor, tint, p.immutable());
+    }
+
+    static int landColorAt(BlockState state, ChunkTintGetter tint,BlockPos pos) throws Exception {
+        int col = getBlockRenderColorWithExep(state, tint, pos);
+        col = saturateColor(col, 1.35f);
+        return col;
+    }
+
+    static int fluidColorAt(Level level, ChunkTintGetter tint, BlockPos.MutableBlockPos p){
+        int wySurface = p.getY();
         if (level.getFluidState(p).is(FluidTags.WATER)) {
             int base;
             try {
@@ -130,41 +193,7 @@ public final class TerrainColors {
                     | ((int) (((base >> 8) & 0xFF) * f) << 8)
                     | (int) ((base & 0xFF) * f);
         }
-
-        // Land
-        int wyTop = level.getHeight(Heightmap.Types.MOTION_BLOCKING, wx, wz) - 1;
-        if (wyTop < level.getMinBuildHeight()) wyTop = level.getMinBuildHeight();
-
-        var pos = new BlockPos(wx, wyTop, wz);
-        var state = level.getBlockState(pos);
-
-        // Texture colour: baked top-face sprite → biome tint multiplied on top
-        int col = getBlockRenderColorWithExep(state, tint, pos);
-        col = saturateColor(col, 1.35f);
-
-        //// Tiny positional jitter breaks up uniform surfaces (±4%)
-        //long h  = wx * 374761393L ^ wz * 668265263L;
-        //float jitter = 1.0f + (((h >> 16) & 0xFF) - 128) / 3200.0f;
-        //
-        //// Proportional hill shading
-        //int wyN = level.getHeight(Heightmap.Types.MOTION_BLOCKING, wx,     wz - 1) - 1;
-        //int wyE = level.getHeight(Heightmap.Types.MOTION_BLOCKING, wx + 1, wz    ) - 1;
-        //if (wyN <= level.getMinBuildHeight() || wyN > level.getMaxBuildHeight()) wyN = wyTop;
-        //if (wyE <= level.getMinBuildHeight() || wyE > level.getMaxBuildHeight()) wyE = wyTop;
-        //
-        //float hill  = 1.0f + (wyTop - wyN) * 0.12f + (wyTop - wyE) * 0.06f;
-        //hill = Math.max(0.40f, Math.min(1.60f, hill));
-        //float alt   = Math.max(0.70f, Math.min(1.25f, 1.0f + (wyTop - 64) * 0.004f));
-        //float total = hill * alt * jitter;
-
-        float total = 1;
-
-        int r = Math.min(255, Math.max(0, (int) (((col >> 16) & 0xFF) * total)));
-        int g = Math.min(255, Math.max(0, (int) (((col >> 8) & 0xFF) * total)));
-        int b = Math.min(255, Math.max(0, (int) ((col & 0xFF) * total)));
-        return (r << 16) | (g << 8) | b;
-
-
+        return -1;
     }
 
     /**
