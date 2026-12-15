@@ -14,6 +14,8 @@ import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import org.lwjgl.glfw.GLFW;
 
+import static com.admin82.factions.map.MapChunkManager.MapLayer.mode;
+
 @EventBusSubscriber(modid = AdminsFactions.MODID, value = Dist.CLIENT)
 public class ClientHudEvents {
     public static final ResourceLocation TOP_RIGHT_HUD_ID =
@@ -56,7 +58,7 @@ public class ClientHudEvents {
     public static void onClientTick(ClientTickEvent.Post event) {
         MapTileCache.tick();
         MapHud.tick();
-        while(TOGGLE_CAVE_KEY.consumeClick()) MapChunkManager.MapLayer.caveEnabled = !MapChunkManager.MapLayer.caveEnabled;
+        while(TOGGLE_CAVE_KEY.consumeClick()) mode = MapChunkManager.MapLayer.Mode.values()[(mode.ordinal() +1) % 3];
         if (!OPEN_MAP_KEY.consumeClick()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen == null && mc.player != null) MapMenu.open();

@@ -6,6 +6,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -35,6 +36,12 @@ public class MapChunkManager {
     private static volatile Level activeLevel = null;
     private static final Set<Long> loadingRegions = ConcurrentHashMap.newKeySet();
 
+    private static final ConcurrentHashMap<Long, Integer> caveAge = new ConcurrentHashMap<>();
+    private static int caveAgeLayer = MapLayer.SURFACE;
+    private static int caveTick = 0;
+
+    private static final int CAVE_RADIUS = 6, CAVE_NEAR_INTERVAL = 10, CAVE_FAR_INTERVAL = 100, CAVE_BUDGET = 8;
+
     private static final ThreadPoolExecutor MAP_EXECUTOR = new ThreadPoolExecutor(
             WORKER_THREADS,
             WORKER_THREADS,
@@ -59,6 +66,9 @@ public class MapChunkManager {
 
     private static final ConcurrentHashMap<Long, Byte> ageMap = new ConcurrentHashMap<>();
     private static volatile byte iter = 1;
+
+    private static int undergroundTicks = 0;
+    private static boolean underground = false;
 
     public void run(Level level){
         if (iter == 0){
@@ -108,7 +118,7 @@ public class MapChunkManager {
         int renderDistance = mc.options.getEffectiveRenderDistance();
 
         final byte currentIter = iter;
-        if (player != null) {
+        if (player != null && level != null) {
             int x = player.getBlockX();
             int z = player.getBlockZ();
             int startX = (x >> 4) - renderDistance;
@@ -127,22 +137,64 @@ public class MapChunkManager {
                     }
                 }
             }
-            if (MapLayer.caveEnabled) {
-                int layer = MapLayer.of(player.getBlockY());
+            boolean cave = switch (MapLayer.mode) {
+                case SURFACE -> false;
+                case CAVE -> true;
+                case AUTO -> detectUnderground(level, player);
+            };
+            if (!cave) {
+                MapLayer.current = MapLayer.SURFACE;
+            } else {
+                final int layer = pickLayer(MapLayer.current, player.getBlockY());
                 MapLayer.current = layer;
-                if ((player.tickCount % 20) == 0) {
+                if (layer != caveAgeLayer) { caveAge.clear(); caveAgeLayer = layer; }
+                caveTick++;
+
+                int r = Math.min(CAVE_RADIUS, renderDistance), budget = CAVE_BUDGET;
+                for (int d = 0; d <= r && budget > 0; d++) {
                     for (int xi = startX; xi < startX + (renderDistance * 2); xi++)
                         for (int zi = startZ; zi < startZ + (renderDistance * 2); zi++) {
+                            if (!level.getChunkSource().hasChunk(xi, zi)) continue;
+                            long key = MapChunks.packChunkPos(xi, zi);
+                            Integer last = caveAge.get(key);
+                            int interval = d <= 1 ? CAVE_NEAR_INTERVAL : CAVE_FAR_INTERVAL;
+                            if (last != null && caveTick - last < interval) continue;
                             final int cx = xi, cz = zi;
-                            try { MAP_EXECUTOR.execute(() -> updateCave(cx, cz, layer, level)); }
+                            try {
+                                MAP_EXECUTOR.execute(() -> updateCave(cx, cz, layer, level));
+                                caveAge.put(key, caveTick);
+                                budget--;
+                            }
                             catch (RejectedExecutionException ignored) {}
                         }
                 }
-            } else {
-                MapLayer.current = MapLayer.SURFACE;
             }
+            detectUnderground(level, player);
         }
         iter = (byte) (currentIter + 1);
+
+    }
+
+    private static boolean detectUnderground(Level level, LocalPlayer player) {
+        var dim = level.dimensionType();
+        if (dim.hasCeiling()) return true;                 // Nether: always cave
+        if (!dim.hasSkyLight()) return false;              // End: always surface
+        BlockPos eye = BlockPos.containing(player.getEyePosition());
+        boolean roofed = eye.getY() < level.getHeight(Heightmap.Types.MOTION_BLOCKING, eye.getX(), eye.getZ());
+        boolean dark   = level.getBrightness(LightLayer.SKY, eye) == 0;
+        boolean now = roofed && dark;
+
+        undergroundTicks = now == underground ? 0 : undergroundTicks + 1;
+        if (undergroundTicks >= (now ? 20 : 40)) { underground = now; undergroundTicks = 0; }
+        return underground;
+    }
+
+    private static final int MARGIN = 3;
+
+    private static int pickLayer(int current, int y) {
+        if (current == MapLayer.SURFACE) return MapLayer.of(y);
+        int lo = current * 16, hi = lo + 15;
+        return (y < lo - MARGIN || y > hi + MARGIN) ? MapLayer.of(y) : current;
     }
 
     public static int[][] getSlice(int x, int z, int depth){
@@ -208,6 +260,11 @@ public class MapChunkManager {
             regionStorage = null;
             loadingRegions.clear();
             ageMap.clear();
+            caveAge.clear();
+            caveAgeLayer = MapLayer.SURFACE;
+            MapLayer.current = MapLayer.SURFACE;
+            underground = false;
+            undergroundTicks = 0;
             MapChunks.clear();
             MapTileCache.clear();
             return;
@@ -230,6 +287,11 @@ public class MapChunkManager {
         activeLevel = level;
         loadingRegions.clear();
         ageMap.clear();
+        caveAge.clear();
+        caveAgeLayer = MapLayer.SURFACE;
+        MapLayer.current = MapLayer.SURFACE;
+        underground = false;
+        undergroundTicks = 0;
         MapChunks.clear();
         MapTileCache.clear();
         regionStorage = new RegionStorage(resolveDimensionDir(dimLoc));
@@ -323,12 +385,15 @@ public class MapChunkManager {
     private static final int NO_CAVE = 0x101010;
 
     private static void updateCave(int chunkX, int chunkZ, int layer, Level level) {
-        if (level != activeLevel) return;
+        if (level != activeLevel || layer != MapLayer.current) return;
         LevelChunk chunk = level.getChunkSource().getChunk(chunkX, chunkZ, false);
-        if (chunk == null) return;
+        if (chunk == null) {
+            caveAge.remove(MapChunks.packChunkPos(chunkX, chunkZ));
+            return;
+        }
         ChunkTintGetter tint = new ChunkTintGetter(level, chunk);
 
-        int top    = Math.min(layer * 16 + 15, level.getMaxBuildHeight() - 1);
+        int top    = Math.min(layer * 16 + 15 + MARGIN, level.getMaxBuildHeight() - 1);
         int bottom = Math.max(layer * 16 - 16, level.getMinBuildHeight());
         int[][] newSlice = new int[16][16];
         var p = new BlockPos.MutableBlockPos();
@@ -345,6 +410,7 @@ public class MapChunkManager {
                     p.set(wx, y, wz);
                     newSlice[x][z] = TerrainColors.computeCaveColorWithExep(level, tint, chunk.getBlockState(p), p);
                 } catch (Exception e) {
+                    caveAge.remove(MapChunks.packChunkPos(chunkX, chunkZ));
                     return;
                 }
             }
@@ -398,9 +464,10 @@ public class MapChunkManager {
         }
     }
 
-    public final class MapLayer {
+    public static final class MapLayer {
         public static final int SURFACE = Integer.MAX_VALUE;
-        public static volatile boolean caveEnabled = false;
+        public enum Mode { AUTO, SURFACE, CAVE }
+        public static volatile Mode mode = Mode.AUTO;
         public static volatile int current = SURFACE;
 
         public static int of(int blockY) { return Math.floorDiv(blockY, 16); }
