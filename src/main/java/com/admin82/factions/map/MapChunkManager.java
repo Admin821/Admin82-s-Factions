@@ -169,7 +169,6 @@ public class MapChunkManager {
                         }
                 }
             }
-            detectUnderground(level, player);
         }
         iter = (byte) (currentIter + 1);
 
@@ -408,7 +407,8 @@ public class MapChunkManager {
                 if (!foundAir || y < bottom) { newSlice[x][z] = NO_CAVE; continue; }
                 try {
                     p.set(wx, y, wz);
-                    newSlice[x][z] = TerrainColors.computeCaveColorWithExep(level, tint, chunk.getBlockState(p), p);
+                    int color = TerrainColors.computeCaveColorWithExep(level, tint, chunk.getBlockState(p), p);
+                    newSlice[x][z] = MapLayer.packFloor(color, layer, y);
                 } catch (Exception e) {
                     caveAge.remove(MapChunks.packChunkPos(chunkX, chunkZ));
                     return;
@@ -469,6 +469,16 @@ public class MapChunkManager {
         public enum Mode { AUTO, SURFACE, CAVE }
         public static volatile Mode mode = Mode.AUTO;
         public static volatile int current = SURFACE;
+        public static final int NO_FLOOR = Integer.MIN_VALUE;
+        static int base(int layer) { return layer * 16 - 16; }
+
+        static int packFloor(int color, int layer, int y) {
+            return (color & 0x01FFFFFF) | ((y - base(layer) + 1) << 25);
+        }
+        static int floorY(int packed, int layer) {
+            int v = (packed >>> 25) & 0x3F;
+            return v == 0 ? NO_FLOOR : base(layer) + v - 1;
+        }
 
         public static int of(int blockY) { return Math.floorDiv(blockY, 16); }
     }

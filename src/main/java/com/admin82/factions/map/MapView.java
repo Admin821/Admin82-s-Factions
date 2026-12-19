@@ -1,15 +1,18 @@
 package com.admin82.factions.map;
 
+import com.admin82.factions.map.MapChunkManager.MapLayer;
+
 public enum MapView {
     FLAT, HILLSHADE, TOPOGRAPHIC, HEIGHT, COLORTOPO;
 
     public static volatile MapView current = HILLSHADE;
 
     public static void drawChunk(TerrainMapTexture tex, int px, int pz, int chunkX, int chunkZ, int[][] colors, int layer) {
+        if (layer != MapChunkManager.MapLayer.SURFACE) { drawCave(tex, px, pz, chunkX, chunkZ, colors, layer); return; }
         short[][] h  = MapChunks.getHeightmap(chunkX, chunkZ);
         short[][] hN = MapChunks.getHeightmap(chunkX, chunkZ - 1);
         short[][] hW = MapChunks.getHeightmap(chunkX - 1, chunkZ);
-        MapView mode = layer == MapChunkManager.MapLayer.SURFACE ? current : FLAT;
+        MapView mode = current;
         for (int x = 0; x < 16; x++) {
             for (int z = 0; z < 16; z++) {
                 int rgb = colors[x][z];
@@ -28,6 +31,49 @@ public enum MapView {
                 tex.setPixel(px + x, pz + z, rgb);
             }
         }
+    }
+
+    private static void drawCave(TerrainMapTexture tex, int px, int pz, int chunkX, int chunkZ, int[][] c, int layer) {
+        int[][] cN = MapChunks.getSlice(chunkX, chunkZ - 1, layer);
+        int[][] cW = MapChunks.getSlice(chunkX - 1, chunkZ, layer);
+        MapView mode = current;
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                int packed = c[x][z];
+                int rgb = packed & 0x01FFFFFF;
+                int y = MapLayer.floorY(packed, layer);
+                if (y != MapLayer.NO_FLOOR && mode != FLAT) {
+                    int yN = MapLayer.floorY(z > 0 ? c[x][z - 1] : cN != null ? cN[x][15] : 0, layer);
+                    int yW = MapLayer.floorY(x > 0 ? c[x - 1][z] : cW != null ? cW[15][z] : 0, layer);
+                    boolean wall = yN == MapLayer.NO_FLOOR || yW == MapLayer.NO_FLOOR;
+                    if (yN == MapLayer.NO_FLOOR) yN = y;
+                    if (yW == MapLayer.NO_FLOOR) yW = y;
+                    rgb = switch (mode) {
+                        case HILLSHADE -> caveShade(rgb, y, yN, yW, layer, wall);
+                        case TOPOGRAPHIC, COLORTOPO -> caveContour(rgb, y, yN, yW);
+                        case HEIGHT -> caveGrey(y, layer);
+                        default -> rgb;
+                    };
+                }
+                tex.setPixel(px + x, pz + z, rgb);
+            }
+        }
+    }
+
+    static int caveShade(int rgb, int y, int yN, int yW, int layer, boolean wall) {
+        float slope = Math.max(0.55f, Math.min(1.35f, 1.0f + (y - yN) * 0.12f + (y - yW) * 0.05f));
+        float depth = 0.80f + (y - MapLayer.base(layer)) * 0.012f;   // lower floors darker
+        return scale(rgb, slope * depth * (wall ? 0.6f : 1f));
+    }
+
+    static int caveContour(int rgb, int y, int yN, int yW) {
+        int band = Math.floorDiv(y, 4);
+        return (band != Math.floorDiv(yN, 4) || band != Math.floorDiv(yW, 4)) ? scale(rgb, 0.55f) : rgb;
+    }
+
+    static int caveGrey(int y, int layer) {
+        int v = 40 + (y - MapLayer.base(layer)) * 215 / 34;
+        return (v << 16) | (v << 8) | v;
     }
 
     static int hillshade(int rgb, int y, int yN, int yW) {
